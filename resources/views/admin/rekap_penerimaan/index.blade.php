@@ -424,14 +424,14 @@
                     merged[key].Total += apiTotal > 0 ? apiTotal : rowTotal;
                 });
 
-                // Urut: tahun DESC, lalu Nama Tagihan ASC
+                // Urut: tahun DESC, Kode/Nama Post, lalu Nama Tagihan ASC
                 return Object.values(merged)
                     .sort((a, b) => {
                         const thnCmp = String(b.Thn).localeCompare(String(a.Thn), 'id', { numeric: true });
                         if (thnCmp !== 0) return thnCmp;
-                        const tagihanCmp = String(a["Nama Tagihan"]).localeCompare(String(b["Nama Tagihan"]), 'id', { sensitivity: 'base' });
-                        if (tagihanCmp !== 0) return tagihanCmp;
-                        return String(a.Kode).localeCompare(String(b.Kode), 'id', { numeric: true });
+                        const kodeCmp = String(a.Kode).localeCompare(String(b.Kode), 'id', { numeric: true });
+                        if (kodeCmp !== 0) return kodeCmp;
+                        return String(a["Nama Tagihan"]).localeCompare(String(b["Nama Tagihan"]), 'id', { sensitivity: 'base' });
                     })
                     .map((row) => {
                         // Pastikan urutan kolom: teks → kelas → Total (paling kanan)
