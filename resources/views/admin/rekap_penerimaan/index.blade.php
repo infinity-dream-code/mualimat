@@ -406,11 +406,12 @@
                             Kode: kode,
                             "Nama Post": namaPost,
                             "Nama Tagihan": namaTagihan,
-                            Total: 0,
                         };
                         kelasLabels.forEach(({ label }) => {
                             merged[key][label] = 0;
                         });
+                        // Total paling kanan — set setelah kolom kelas
+                        merged[key].Total = 0;
                     }
 
                     let rowTotal = 0;
@@ -423,14 +424,29 @@
                     merged[key].Total += apiTotal > 0 ? apiTotal : rowTotal;
                 });
 
-                // Urut: tahun akademik DESC, lalu kode, nama tagihan
-                return Object.values(merged).sort((a, b) => {
-                    const thnCmp = String(b.Thn).localeCompare(String(a.Thn), 'id', { numeric: true });
-                    if (thnCmp !== 0) return thnCmp;
-                    const kodeCmp = String(a.Kode).localeCompare(String(b.Kode), 'id', { numeric: true });
-                    if (kodeCmp !== 0) return kodeCmp;
-                    return String(a["Nama Tagihan"]).localeCompare(String(b["Nama Tagihan"]), 'id');
-                });
+                // Urut: tahun DESC, lalu Nama Tagihan ASC
+                return Object.values(merged)
+                    .sort((a, b) => {
+                        const thnCmp = String(b.Thn).localeCompare(String(a.Thn), 'id', { numeric: true });
+                        if (thnCmp !== 0) return thnCmp;
+                        const tagihanCmp = String(a["Nama Tagihan"]).localeCompare(String(b["Nama Tagihan"]), 'id', { sensitivity: 'base' });
+                        if (tagihanCmp !== 0) return tagihanCmp;
+                        return String(a.Kode).localeCompare(String(b.Kode), 'id', { numeric: true });
+                    })
+                    .map((row) => {
+                        // Pastikan urutan kolom: teks → kelas → Total (paling kanan)
+                        const ordered = {
+                            Thn: row.Thn,
+                            Kode: row.Kode,
+                            "Nama Post": row["Nama Post"],
+                            "Nama Tagihan": row["Nama Tagihan"],
+                        };
+                        kelasLabels.forEach(({ label }) => {
+                            ordered[label] = row[label] ?? 0;
+                        });
+                        ordered.Total = row.Total ?? 0;
+                        return ordered;
+                    });
             }
 
             function parseDDMMYYYY(str) {
