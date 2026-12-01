@@ -700,16 +700,19 @@ class RekapPenerimaanPerAkunController extends Controller
                     "u_akun.NamaAkun",
                     DB::raw("TRIM(COALESCE(scctbill.BTA, '')) as BTA"),
                     DB::raw("TRIM(COALESCE(scctbill.BILLNM, '')) as bill_name"),
+                    DB::raw("TRIM(COALESCE(CAST(scctbill.BILLAC AS CHAR), '')) as BILLAC"),
                 ])
-                // Tahun akademik terbaru di atas
+                // Tahun akademik terbaru di atas, lalu periode ASC
                 ->orderByRaw("TRIM(COALESCE(scctbill.BTA, '')) DESC")
-                ->orderBy("u_akun.KodeAkun", "asc")
+                ->orderBy("u_akun.NamaAkun", "asc")
+                ->orderByRaw("TRIM(COALESCE(CAST(scctbill.BILLAC AS CHAR), '')) ASC")
                 ->orderByRaw("TRIM(COALESCE(scctbill.BILLNM, '')) ASC")
                 ->groupBy(
                     "u_akun.KodeAkun",
                     "u_akun.NamaAkun",
                     DB::raw("TRIM(COALESCE(scctbill.BTA, ''))"),
                     DB::raw("TRIM(COALESCE(scctbill.BILLNM, ''))"),
+                    DB::raw("TRIM(COALESCE(CAST(scctbill.BILLAC AS CHAR), ''))"),
                 );
 
             foreach ($kelas as $val) {
@@ -744,7 +747,8 @@ class RekapPenerimaanPerAkunController extends Controller
                     }
                 })
                 ->orderByRaw("BTA DESC")
-                ->orderBy("KodeAkun", "asc")
+                ->orderBy("NamaAkun", "asc")
+                ->orderByRaw("BILLAC ASC")
                 ->orderBy("bill_name", "asc")
                 ->get();
 
@@ -752,7 +756,7 @@ class RekapPenerimaanPerAkunController extends Controller
                 throw new \Exception("Gagal mengambil data tagihan");
             }
 
-            $keepKeys = ["KodeAkun", "NamaAkun", "BTA", "bill_name", "row_total"];
+            $keepKeys = ["KodeAkun", "NamaAkun", "BTA", "bill_name", "BILLAC", "row_total"];
             $zeroColumns = [];
             $filtered = $records->map(function ($item) use (
                 $records,

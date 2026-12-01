@@ -385,20 +385,34 @@
                 return label || String(it.id);
             }
 
+            function formatPeriodeLabel(raw) {
+                const v = String(raw ?? '').trim();
+                if (!v || v === '-' || v.startsWith('0000')) return '-';
+                if (/^\d{4}$/.test(v)) return v;
+                if (/^\d{6}$/.test(v)) {
+                    const months = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+                    const year = Number(v.slice(0, 4));
+                    const month = Number(v.slice(4, 6));
+                    if (month >= 1 && month <= 12) return `${months[month - 1]} ${year}`;
+                }
+                return v;
+            }
+
             function generateTableRow(data, kelas) {
                 const kelasLabels = kelas.map((it) => ({
                     id: it.id,
                     label: kelasColumnLabel(it),
                 }));
 
-                // Merge baris dobel: Thn + Kode + Nama Post + Nama Tagihan yang sama digabung
+                // Merge: Thn + Kode + Nama Post + Nama Tagihan + Periode
                 const merged = {};
                 (data || []).forEach((s) => {
                     const thn = String(s.BTA ?? '').trim();
                     const kode = String(s.KodeAkun ?? '').trim();
                     const namaPost = String(s.NamaAkun ?? '').trim();
                     const namaTagihan = String(s.bill_name ?? '').trim();
-                    const key = [thn, kode, namaPost, namaTagihan].join('|').toUpperCase();
+                    const periodeRaw = String(s.BILLAC ?? '').trim();
+                    const key = [thn, kode, namaPost, namaTagihan, periodeRaw].join('|').toUpperCase();
 
                     if (!merged[key]) {
                         merged[key] = {
@@ -406,11 +420,12 @@
                             Kode: kode,
                             "Nama Post": namaPost,
                             "Nama Tagihan": namaTagihan,
+                            Periode: formatPeriodeLabel(periodeRaw),
+                            _periodeSort: periodeRaw || '',
                         };
                         kelasLabels.forEach(({ label }) => {
                             merged[key][label] = 0;
                         });
-                        // Total paling kanan — set setelah kolom kelas
                         merged[key].Total = 0;
                     }
 
@@ -424,22 +439,24 @@
                     merged[key].Total += apiTotal > 0 ? apiTotal : rowTotal;
                 });
 
-                // Urut: tahun DESC, Nama Post ASC (A di atas), lalu Nama Tagihan ASC
+                // Urut: tahun DESC, Nama Post ASC, Periode ASC, Nama Tagihan ASC
                 return Object.values(merged)
                     .sort((a, b) => {
                         const thnCmp = String(b.Thn).localeCompare(String(a.Thn), 'id', { numeric: true });
                         if (thnCmp !== 0) return thnCmp;
                         const postCmp = String(a["Nama Post"]).localeCompare(String(b["Nama Post"]), 'id', { sensitivity: 'base' });
                         if (postCmp !== 0) return postCmp;
+                        const perCmp = String(a._periodeSort).localeCompare(String(b._periodeSort), 'id', { numeric: true });
+                        if (perCmp !== 0) return perCmp;
                         return String(a["Nama Tagihan"]).localeCompare(String(b["Nama Tagihan"]), 'id', { sensitivity: 'base' });
                     })
                     .map((row) => {
-                        // Pastikan urutan kolom: teks → kelas → Total (paling kanan)
                         const ordered = {
                             Thn: row.Thn,
                             Kode: row.Kode,
                             "Nama Post": row["Nama Post"],
                             "Nama Tagihan": row["Nama Tagihan"],
+                            Periode: row.Periode,
                         };
                         kelasLabels.forEach(({ label }) => {
                             ordered[label] = row[label] ?? 0;
@@ -522,6 +539,7 @@
                 ws.getColumn(2).width = 12;
                 ws.getColumn(3).width = 28;
                 ws.getColumn(4).width = 32;
+                ws.getColumn(5).width = 18;
 
                 const headerRow = ws.insertRow(headerRowNumber, header);
 
@@ -530,7 +548,7 @@
                     cell.alignment = { horizontal: "center", vertical: "middle" };
                     cell.border = fullBorder();
 
-                    if (colNumber <= 4) return;
+                    if (colNumber <= 5) return;
                     const headerText = String(cell.value || "");
                     let width = Math.max(14, headerText.length + 4);
                     ws.getColumn(colNumber).width = width;
@@ -569,7 +587,7 @@
                 });
 
                 // Grand total dihitung dari rows (sudah di-merge), bukan formula
-                const textCols = new Set(['Thn', 'Kode', 'Nama Post', 'Nama Tagihan']);
+                const textCols = new Set(['Thn', 'Kode', 'Nama Post', 'Nama Tagihan', 'Periode']);
                 const grand = {};
                 header.forEach((h) => {
                     if (textCols.has(h)) return;
