@@ -375,6 +375,16 @@
                 }
             });
 
+            function kelasColumnLabel(it) {
+                let label = String(it.jenjang || '').trim();
+                const kls = String(it.kelas || '').trim();
+                // hindari "VII A A" jika jenjang sudah memuat kelas
+                if (kls && !label.toUpperCase().split(/\s+/).includes(kls.toUpperCase())) {
+                    label = `${label} ${kls}`.trim();
+                }
+                return label || String(it.id);
+            }
+
             function generateTableRow(data, kelas) {
                 return data.map(s => {
                     let row = {
@@ -386,13 +396,13 @@
 
                     let rowTotal = 0;
                     kelas.forEach((it) => {
-                        let id = it.id;
-                        const label = `${it.jenjang || ''}${it.kelas ? ' ' + it.kelas : ''}`.trim() || String(id);
+                        const id = it.id;
+                        const label = kelasColumnLabel(it);
                         const amount = Number(s[id] ?? 0);
                         row[label] = amount;
                         rowTotal += amount;
                     });
-                    // Total per baris (prioritas row_total dari API)
+                    // Total per baris
                     row["Total"] = Number(s.row_total ?? rowTotal);
 
                     return row;
@@ -502,35 +512,26 @@
                     });
                 });
 
-                const dataStartRow = headerRowNumber + 1;
-                const dataEndRow = ws.lastRow.number;
+                // Grand total dihitung langsung (bukan formula Excel — biar selalu tampil)
+                const textCols = new Set(['Thn', 'Kode', 'Nama Post', 'Nama Tagihan']);
+                const grand = {};
+                header.forEach((h) => {
+                    if (textCols.has(h)) return;
+                    grand[h] = rows.reduce((sum, r) => sum + (Number(r[h]) || 0), 0);
+                });
 
-                // Grand total semua kolom angka (kelas + Total baris)
-                const totalRow = ws.addRow([]);
-                totalRow.getCell(1).value = "GRAND TOTAL";
-                totalRow.getCell(1).font = { bold: true };
-                totalRow.getCell(1).border =  fullBorder();
-                headerRow.eachCell((cell, colNumber) => {
-                    const headerText = String(cell.value || "");
-                    const headerLower = headerText.toLowerCase();
-                    const kelasLabels = kelas.map(b => `${b.jenjang || ''}${b.kelas ? ' ' + b.kelas : ''}`.trim().toLowerCase());
-
-                    const shouldSum = headerLower === 'total' || kelasLabels.some(label =>
-                        label && headerLower === label
-                    );
-
-                    totalRow.getCell(colNumber).font = { bold: true };
-                    totalRow.getCell(colNumber).border = fullBorder();
-
-                    if (!shouldSum) return;
-
-                    const colLetter = ws.getColumn(colNumber).letter;
-
-                    totalRow.getCell(colNumber).value = {
-                        formula: `SUM(${colLetter}${dataStartRow}:${colLetter}${dataEndRow})`
-                    };
-
-                    totalRow.getCell(colNumber).numFmt = '"Rp "#,##0;\\("Rp "#,##0\\)';
+                const totalValues = header.map((h, idx) => {
+                    if (idx === 0) return 'GRAND TOTAL';
+                    if (textCols.has(h)) return '';
+                    return grand[h] ?? 0;
+                });
+                const totalRow = ws.addRow(totalValues);
+                totalRow.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+                    cell.font = { bold: true };
+                    cell.border = fullBorder();
+                    if (typeof cell.value === 'number') {
+                        cell.numFmt = '"Rp "#,##0;\\("Rp "#,##0\\)';
+                    }
                 });
 
                 const buffer = await wb.xlsx.writeBuffer();
