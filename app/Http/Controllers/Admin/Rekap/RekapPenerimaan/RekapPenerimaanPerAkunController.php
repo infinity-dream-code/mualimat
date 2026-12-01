@@ -698,23 +698,35 @@ class RekapPenerimaanPerAkunController extends Controller
                 ->select([
                     "u_akun.KodeAkun",
                     "u_akun.NamaAkun",
-                    "scctbill.BTA",
-                    DB::raw("scctbill.BILLNM as bill_name"),
+                    DB::raw("TRIM(COALESCE(scctbill.BTA, '')) as BTA"),
+                    DB::raw("TRIM(COALESCE(scctbill.BILLNM, '')) as bill_name"),
                 ])
+                // Tahun akademik terbaru di atas
+                ->orderByRaw("TRIM(COALESCE(scctbill.BTA, '')) DESC")
                 ->orderBy("u_akun.KodeAkun", "asc")
-                ->orderBy("scctbill.BILLNM", "asc")
+                ->orderByRaw("TRIM(COALESCE(scctbill.BILLNM, '')) ASC")
                 ->groupBy(
                     "u_akun.KodeAkun",
                     "u_akun.NamaAkun",
-                    "scctbill.BTA",
-                    "scctbill.BILLNM",
+                    DB::raw("TRIM(COALESCE(scctbill.BTA, ''))"),
+                    DB::raw("TRIM(COALESCE(scctbill.BILLNM, ''))"),
                 );
 
             foreach ($kelas as $val) {
-                $id_kelas = $val["id"];
+                $id_kelas = addslashes((string) $val["id"]);
+                $jenjang = addslashes(trim((string) ($val["jenjang"] ?? "")));
+                $kelasNama = addslashes(trim((string) ($val["kelas"] ?? "")));
+                // CODE03 bisa id kelas atau nama; fallback DESC02/DESC03
                 $records->addSelect(
                     DB::raw(
-                        "SUM(CASE WHEN scctcust.CODE03 = '{$id_kelas}' THEN scctbill_detail.BILLAM ELSE 0 END) AS '{$id_kelas}'",
+                        "SUM(CASE
+                            WHEN TRIM(CAST(scctcust.CODE03 AS CHAR)) = '{$id_kelas}' THEN scctbill_detail.BILLAM
+                            WHEN TRIM(CAST(scctcust.DESC02 AS CHAR)) = '{$jenjang}'
+                                 AND TRIM(CAST(scctcust.DESC03 AS CHAR)) = '{$kelasNama}' THEN scctbill_detail.BILLAM
+                            WHEN TRIM(CAST(scctcust.DESC02 AS CHAR)) = '{$jenjang}'
+                                 AND TRIM(CAST(scctcust.CODE03 AS CHAR)) = '{$kelasNama}' THEN scctbill_detail.BILLAM
+                            ELSE 0
+                        END) AS '{$id_kelas}'",
                     ),
                 );
             }
@@ -731,6 +743,9 @@ class RekapPenerimaanPerAkunController extends Controller
                         $q->orWhere($id_kelas, ">", 0);
                     }
                 })
+                ->orderByRaw("BTA DESC")
+                ->orderBy("KodeAkun", "asc")
+                ->orderBy("bill_name", "asc")
                 ->get();
 
             if (!$records || !$kelas) {

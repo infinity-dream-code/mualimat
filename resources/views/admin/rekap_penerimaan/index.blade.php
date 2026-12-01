@@ -386,26 +386,50 @@
             }
 
             function generateTableRow(data, kelas) {
-                return data.map(s => {
-                    let row = {
-                        "Thn": s.BTA ?? '',
-                        "Kode": s.KodeAkun,
-                        "Nama Post": s.NamaAkun,
-                        "Nama Tagihan": s.bill_name,
-                    };
+                const kelasLabels = kelas.map((it) => ({
+                    id: it.id,
+                    label: kelasColumnLabel(it),
+                }));
+
+                // Merge baris dobel: Thn + Kode + Nama Post + Nama Tagihan yang sama digabung
+                const merged = {};
+                (data || []).forEach((s) => {
+                    const thn = String(s.BTA ?? '').trim();
+                    const kode = String(s.KodeAkun ?? '').trim();
+                    const namaPost = String(s.NamaAkun ?? '').trim();
+                    const namaTagihan = String(s.bill_name ?? '').trim();
+                    const key = [thn, kode, namaPost, namaTagihan].join('|').toUpperCase();
+
+                    if (!merged[key]) {
+                        merged[key] = {
+                            Thn: thn,
+                            Kode: kode,
+                            "Nama Post": namaPost,
+                            "Nama Tagihan": namaTagihan,
+                            Total: 0,
+                        };
+                        kelasLabels.forEach(({ label }) => {
+                            merged[key][label] = 0;
+                        });
+                    }
 
                     let rowTotal = 0;
-                    kelas.forEach((it) => {
-                        const id = it.id;
-                        const label = kelasColumnLabel(it);
+                    kelasLabels.forEach(({ id, label }) => {
                         const amount = Number(s[id] ?? 0);
-                        row[label] = amount;
+                        merged[key][label] += amount;
                         rowTotal += amount;
                     });
-                    // Total per baris
-                    row["Total"] = Number(s.row_total ?? rowTotal);
+                    const apiTotal = Number(s.row_total ?? 0);
+                    merged[key].Total += apiTotal > 0 ? apiTotal : rowTotal;
+                });
 
-                    return row;
+                // Urut: tahun akademik DESC, lalu kode, nama tagihan
+                return Object.values(merged).sort((a, b) => {
+                    const thnCmp = String(b.Thn).localeCompare(String(a.Thn), 'id', { numeric: true });
+                    if (thnCmp !== 0) return thnCmp;
+                    const kodeCmp = String(a.Kode).localeCompare(String(b.Kode), 'id', { numeric: true });
+                    if (kodeCmp !== 0) return kodeCmp;
+                    return String(a["Nama Tagihan"]).localeCompare(String(b["Nama Tagihan"]), 'id');
                 });
             }
 
@@ -496,23 +520,39 @@
                     ws.getColumn(colNumber).width = width;
                 });
 
+                // Tulis data per grup tahun akademik (DESC), sisip header grup
+                let lastThn = null;
                 rows.forEach(r => {
-                    const row = ws.addRow(Object.values(r));
+                    const thn = String(r.Thn || '').trim();
+                    if (thn !== lastThn) {
+                        lastThn = thn;
+                        const sectionVals = header.map((_, idx) => idx === 0 ? `Tahun Akademik: ${thn || '-'}` : '');
+                        const sectionRow = ws.addRow(sectionVals);
+                        try {
+                            ws.mergeCells(sectionRow.number, 1, sectionRow.number, header.length);
+                        } catch (e) { /* ignore merge issues */ }
+                        sectionRow.getCell(1).font = { bold: true };
+                        sectionRow.getCell(1).fill = {
+                            type: 'pattern',
+                            pattern: 'solid',
+                            fgColor: { argb: 'FFE7E6E6' },
+                        };
+                        sectionRow.eachCell({ includeEmpty: true }, (cell) => {
+                            cell.border = fullBorder();
+                            cell.font = { bold: true };
+                        });
+                    }
 
+                    const row = ws.addRow(header.map((h) => r[h]));
                     row.eachCell({ includeEmpty: true }, cell => {
-                        if (cell.value instanceof Date) {
-                            cell.numFmt = "dddd, dd mmmm yyyy";
-                        }
-
                         if (typeof cell.value === "number") {
                             cell.numFmt = '"Rp "#,##0;\\("Rp "#,##0\\)';
                         }
-
                         cell.border = fullBorder();
                     });
                 });
 
-                // Grand total dihitung langsung (bukan formula Excel — biar selalu tampil)
+                // Grand total dihitung dari rows (sudah di-merge), bukan formula
                 const textCols = new Set(['Thn', 'Kode', 'Nama Post', 'Nama Tagihan']);
                 const grand = {};
                 header.forEach((h) => {
