@@ -380,7 +380,15 @@ class RekapPenerimaanPerAkunController extends Controller
             $totalRecords = $totalRecordsQuery->count();
 
             $totalRecordswithFilter = (clone $query)->count();
-            $totalTagihan = (float) ((clone $query)->sum("scctbill.BILLAM") ?? 0);
+            // Total seperti query referensi: SUM(scctbill_detail.BILLAM) untuk bill lunas terfilter
+            $filteredBills = (clone $query)->select("scctbill.CUSTID", "scctbill.BILLCD")->distinct();
+            $totalTagihan = (float) (DB::connection("DATA_MYSQL")
+                ->table("scctbill_detail as d")
+                ->joinSub($filteredBills, "bills", function ($join) {
+                    $join->on("d.CUSTID", "=", "bills.CUSTID")
+                        ->on("d.BILLCD", "=", "bills.BILLCD");
+                })
+                ->sum("d.BILLAM") ?? 0);
 
             $rowperpage = $rowperpage == "poll" ? $totalRecords : $rowperpage;
             $records = (clone $query)
@@ -638,54 +646,35 @@ class RekapPenerimaanPerAkunController extends Controller
                 })
                 ->get();
 
-            $records = DB::connection('DATA_MYSQL')->table("u_akun")
+            // Pola referensi:
+            // scctbill a JOIN scctbill_detail b ON CUSTID+BILLCD
+            // WHERE PAIDDT / PAIDST=1 / FSTSBolehBayar=1 → SUM(b.BILLAM)
+            $records = DB::connection('DATA_MYSQL')->table("scctbill")
                 ->join("scctbill_detail", function ($join) {
-                    $join->on(
-                        "u_akun.KodeAkun",
-                        "=",
-                        "scctbill_detail.KodePost",
-                    );
+                    $join->on("scctbill.CUSTID", "=", "scctbill_detail.CUSTID")
+                        ->on("scctbill.BILLCD", "=", "scctbill_detail.BILLCD");
                 })
-                ->leftJoin("scctbill", function ($join) use ($filter_scctbill) {
-                    $join
-                        ->on("scctbill_detail.CUSTID", "=", "scctbill.CUSTID")
-                        ->on("scctbill_detail.BILLCD", "=", "scctbill.BILLCD")
-                        ->where("scctbill.PAIDST", 1)
-                        ->where("scctbill.FSTSBolehBayar", 1)
-                        ->whereNotNull("scctbill.PAIDDT")
-                        ->where(function ($query) use ($filter_scctbill) {
-                            foreach ($filter_scctbill as $filter) {
-                                switch (\count($filter)) {
-                                    case 3:
-                                        $filter[1] === "in"
-                                            ? $query->whereIn(
-                                            $filter[0],
-                                            $filter[2],
-                                        )
-                                            : $query->where(
-                                            $filter[0],
-                                            $filter[1],
-                                            $filter[2],
-                                        );
-                                        break;
-                                    case 4:
-                                        $filter[3] === "whereBetween"
-                                            ? $query->whereBetween($filter[0], [
-                                            $filter[1],
-                                            $filter[2],
-                                        ])
-                                            : $query->{$filter[3]}(
-                                            $filter[0],
-                                            $filter[1],
-                                            $filter[2],
-                                        );
-                                        break;
-                                }
-                            }
-                        });
-                })
-                ->leftJoin("scctcust", function ($join) {
-                    $join->on("scctcust.CUSTID", "=", "scctbill_detail.CUSTID");
+                ->join("u_akun", "u_akun.KodeAkun", "=", "scctbill_detail.KodePost")
+                ->join("scctcust", "scctcust.CUSTID", "=", "scctbill.CUSTID")
+                ->where("scctbill.PAIDST", 1)
+                ->where("scctbill.FSTSBolehBayar", 1)
+                ->whereNotNull("scctbill.PAIDDT")
+                ->where("scctcust.STCUST", 1)
+                ->where(function ($query) use ($filter_scctbill) {
+                    foreach ($filter_scctbill as $filter) {
+                        switch (\count($filter)) {
+                            case 3:
+                                $filter[1] === "in"
+                                    ? $query->whereIn($filter[0], $filter[2])
+                                    : $query->where($filter[0], $filter[1], $filter[2]);
+                                break;
+                            case 4:
+                                $filter[3] === "whereBetween"
+                                    ? $query->whereBetween($filter[0], [$filter[1], $filter[2]])
+                                    : $query->{$filter[3]}($filter[0], $filter[1], $filter[2]);
+                                break;
+                        }
+                    }
                 })
                 ->where(function ($query) use ($filter_main) {
                     foreach ($filter_main as $filter) {
@@ -693,46 +682,44 @@ class RekapPenerimaanPerAkunController extends Controller
                             case 3:
                                 $filter[1] === "in"
                                     ? $query->whereIn($filter[0], $filter[2])
-                                    : $query->where(
-                                        $filter[0],
-                                        $filter[1],
-                                        $filter[2],
-                                    );
+                                    : $query->where($filter[0], $filter[1], $filter[2]);
                                 break;
-
                             case 4:
                                 $filter[3] === "whereBetween"
-                                    ? $query->whereBetween($filter[0], [
-                                        $filter[1],
-                                        $filter[2],
-                                    ])
-                                    : $query->{$filter[3]}(
-                                        $filter[0],
-                                        $filter[1],
-                                        $filter[2],
-                                    );
+                                    ? $query->whereBetween($filter[0], [$filter[1], $filter[2]])
+                                    : $query->{$filter[3]}($filter[0], $filter[1], $filter[2]);
                                 break;
                         }
                     }
                 })
-                ->where("scctcust.STCUST", 1)
                 ->when($this->unitScope, function ($q) {
                     $q->whereRaw('TRIM(CAST(scctcust.CODE01 AS CHAR)) = ?', [$this->unitScope]);
                 })
-                ->select($select)
+                ->select([
+                    "u_akun.KodeAkun",
+                    "u_akun.NamaAkun",
+                    "scctbill.BTA",
+                    DB::raw("scctbill.BILLNM as bill_name"),
+                ])
                 ->orderBy("u_akun.KodeAkun", "asc")
-                ->groupBy("u_akun.KodeAkun");
+                ->orderBy("scctbill.BILLNM", "asc")
+                ->groupBy(
+                    "u_akun.KodeAkun",
+                    "u_akun.NamaAkun",
+                    "scctbill.BTA",
+                    "scctbill.BILLNM",
+                );
 
-            $records->addSelect(DB::raw("MAX(scctbill.BILLNM) as bill_name"));
             foreach ($kelas as $val) {
                 $id_kelas = $val["id"];
-                $jenjang = $val["jenjang"];
                 $records->addSelect(
                     DB::raw(
-                        "SUM(CASE WHEN scctcust.CODE03 = '{$id_kelas}' THEN scctbill.BILLAM ELSE 0 END) AS '{$id_kelas}'",
+                        "SUM(CASE WHEN scctcust.CODE03 = '{$id_kelas}' THEN scctbill_detail.BILLAM ELSE 0 END) AS '{$id_kelas}'",
                     ),
                 );
             }
+            // Total per baris (semua kelas)
+            $records->addSelect(DB::raw("SUM(scctbill_detail.BILLAM) AS row_total"));
 
             //            $records = $records->get();
             $records = DB::connection('DATA_MYSQL')->table(DB::raw("({$records->toSql()}) as sub"))
@@ -750,14 +737,19 @@ class RekapPenerimaanPerAkunController extends Controller
                 throw new \Exception("Gagal mengambil data tagihan");
             }
 
+            $keepKeys = ["KodeAkun", "NamaAkun", "BTA", "bill_name", "row_total"];
             $zeroColumns = [];
             $filtered = $records->map(function ($item) use (
                 $records,
                 &$zeroColumns,
+                $keepKeys,
             ) {
                 $zeroColumns = collect($item)
                     ->keys()
-                    ->filter(function ($key) use ($records) {
+                    ->filter(function ($key) use ($records, $keepKeys) {
+                        if (in_array($key, $keepKeys, true)) {
+                            return false;
+                        }
                         return $records
                             ->pluck($key)
                             ->every(fn($value) => $value == 0);

@@ -378,15 +378,22 @@
             function generateTableRow(data, kelas) {
                 return data.map(s => {
                     let row = {
+                        "Thn": s.BTA ?? '',
                         "Kode": s.KodeAkun,
                         "Nama Post": s.NamaAkun,
-                        "Post Tagihan": s.bill_name,
+                        "Nama Tagihan": s.bill_name,
                     };
 
-                    kelas.forEach((it, i) => {
+                    let rowTotal = 0;
+                    kelas.forEach((it) => {
                         let id = it.id;
-                        row[it.jenjang] = Number(s[id]);
+                        const label = `${it.jenjang || ''}${it.kelas ? ' ' + it.kelas : ''}`.trim() || String(id);
+                        const amount = Number(s[id] ?? 0);
+                        row[label] = amount;
+                        rowTotal += amount;
                     });
+                    // Total per baris (prioritas row_total dari API)
+                    row["Total"] = Number(s.row_total ?? rowTotal);
 
                     return row;
                 });
@@ -394,8 +401,8 @@
 
             function parseDDMMYYYY(str) {
                 if (!str) return null;
-
-                const [dd, mm, yyyy] = str.split("-").map(Number);
+                const cleaned = String(str).trim();
+                const [dd, mm, yyyy] = cleaned.split("-").map(Number);
                 if (!dd || !mm || !yyyy) return null;
 
                 return new Date(yyyy, mm - 1, dd, 12);
@@ -406,23 +413,26 @@
                 if (!rows.length) return;
 
                 const invalidValues = [null, '', 'undefined', 'all'];
-                let statusBayarVal = params.get('filter[status_bayar]') ?? null;
-                if (invalidValues.includes(statusBayarVal)) {
-                  statusBayarVal = false;
-                }
-                console.log(statusBayarVal);
                 let kelasVal = params.get('filter[kelas]') ?? null;
                 if (invalidValues.includes(kelasVal)) {
                   kelasVal = 'Semua';
                 }
 
-                let thnAkaVal = params.get('filter[angkatan]') ?? null;
+                let thnAkaVal = params.get('filter[tahun_akademik]') ?? params.get('filter[angkatan]') ?? null;
                 if (invalidValues.includes(thnAkaVal)) {
                   thnAkaVal = 'Semua';
                 }
 
-                let tanggalTransaksi = params.get('filter[tanggal-transaksi]') ?? null;
-                tanggalTransaksi = tanggalTransaksi.split(" - ")
+                let unitVal = params.get('filter[unit]') ?? null;
+                if (invalidValues.includes(unitVal)) {
+                  unitVal = 'Semua';
+                }
+
+                let tanggalTransaksi = params.get('filter[tanggal-transaksi]') ?? '';
+                // Form pakai "DD-MM-YYYY ~ DD-MM-YYYY"
+                const tanggalRange = String(tanggalTransaksi).includes('~')
+                    ? String(tanggalTransaksi).split(/\s*~\s*/)
+                    : String(tanggalTransaksi).split(/\s+-\s+/);
 
                 const wbTitle = "REKAP PENERIMAAN"
                 const wb = new ExcelJS.Workbook();
@@ -431,10 +441,10 @@
                 const header = Object.keys(rows[0]);
 
                 ws.insertRow(1, [wbTitle]);
-                ws.insertRow(2, ["Unit, Kelas", kelasVal.replace(/~/g, " - ")]);
+                ws.insertRow(2, ["Unit, Kelas", (unitVal !== 'Semua' ? unitVal + ' / ' : '') + String(kelasVal).replace(/~/g, " - ")]);
                 ws.insertRow(3, ["Tahun Akademik", thnAkaVal]);
-                ws.insertRow(4, ["Dari", parseDDMMYYYY(tanggalTransaksi[0])]);
-                ws.insertRow(5, ["Hingga", parseDDMMYYYY(tanggalTransaksi[1])]);
+                ws.insertRow(4, ["Dari", parseDDMMYYYY((tanggalRange[0] || '').trim())]);
+                ws.insertRow(5, ["Hingga", parseDDMMYYYY((tanggalRange[1] || tanggalRange[0] || '').trim())]);
 
                 [4, 5].forEach(rowNumber => {
                     const cell = ws.getRow(rowNumber).getCell(2);
@@ -458,8 +468,10 @@
 
                 const headerRowNumber = 8;
 
-                ws.getColumn(1).width = 35;
-                ws.getColumn(2).width = 35;
+                ws.getColumn(1).width = 14;
+                ws.getColumn(2).width = 12;
+                ws.getColumn(3).width = 28;
+                ws.getColumn(4).width = 32;
 
                 const headerRow = ws.insertRow(headerRowNumber, header);
 
@@ -468,11 +480,10 @@
                     cell.alignment = { horizontal: "center", vertical: "middle" };
                     cell.border = fullBorder();
 
-                    if (colNumber <= 2) return;
+                    if (colNumber <= 4) return;
                     const headerText = String(cell.value || "");
-                    let width = Math.max(12, headerText.length + 4);
+                    let width = Math.max(14, headerText.length + 4);
                     ws.getColumn(colNumber).width = width;
-                    // console.log(width);
                 });
 
                 rows.forEach(r => {
@@ -494,16 +505,18 @@
                 const dataStartRow = headerRowNumber + 1;
                 const dataEndRow = ws.lastRow.number;
 
+                // Grand total semua kolom angka (kelas + Total baris)
                 const totalRow = ws.addRow([]);
-                totalRow.getCell(1).value = "TOTAL";
+                totalRow.getCell(1).value = "GRAND TOTAL";
                 totalRow.getCell(1).font = { bold: true };
                 totalRow.getCell(1).border =  fullBorder();
                 headerRow.eachCell((cell, colNumber) => {
-                    const headerText = String(cell.value || "").toLowerCase();
-                    const jenjangs = kelas.map(b => b.jenjang.toLowerCase());
+                    const headerText = String(cell.value || "");
+                    const headerLower = headerText.toLowerCase();
+                    const kelasLabels = kelas.map(b => `${b.jenjang || ''}${b.kelas ? ' ' + b.kelas : ''}`.trim().toLowerCase());
 
-                    const shouldSum = jenjangs.some(jenjang =>
-                        headerText.includes(jenjang)
+                    const shouldSum = headerLower === 'total' || kelasLabels.some(label =>
+                        label && headerLower === label
                     );
 
                     totalRow.getCell(colNumber).font = { bold: true };
@@ -527,7 +540,7 @@
 
                 const a = document.createElement("a");
                 a.href = URL.createObjectURL(blob);
-                a.download = wbTitle + " - " + kelasVal.replace(/~/g, " - ") + ".xlsx";
+                a.download = wbTitle + " - " + String(kelasVal).replace(/~/g, " - ") + ".xlsx";
                 a.click();
             }
 
