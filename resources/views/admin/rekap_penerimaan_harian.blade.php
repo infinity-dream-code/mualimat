@@ -520,24 +520,49 @@
                         {text: 'Total', style: 'tableHeader'}
                     ]);
 
+                    let sumCash = 0;
+                    let sumVa = 0;
+                    let sumTotal = 0;
                     posts.forEach(item => {
+                        const cash = Number(item.transaksi) || 0;
+                        const va = Number(item.transaksi_va) || 0;
+                        const totalSiswa = Number(item.total_transaksi_siswa) || (cash + va);
+                        sumCash += cash;
+                        sumVa += va;
+                        sumTotal += totalSiswa;
                         tableBody.push([
                             {text: item.nocust, alignment: 'left'},
                             {text: item.nmcust, alignment: 'left'},
                             {text: item.DESC02 + '  ' + item.DESC03, alignment: 'left'},
-                            {text: formatRupiah(item.transaksi), alignment: 'right'},
-                            {text: formatRupiah(item.transaksi_va), alignment: 'right'},
-                            {text: formatRupiah(item.total_transaksi_siswa), alignment: 'right'}
+                            {text: formatRupiah(cash), alignment: 'right'},
+                            {text: formatRupiah(va), alignment: 'right'},
+                            {text: formatRupiah(totalSiswa), alignment: 'right'}
                         ]);
                     });
 
+                    const apiTotals = data.totals || {};
+                    const totalCash = Number(apiTotals.transaksi?.value ?? sumCash) || sumCash;
+                    const totalVa = Number(apiTotals.transaksi_va?.value ?? sumVa) || sumVa;
+                    const totalAll = Number(apiTotals.total_transaksi_siswa?.value ?? sumTotal) || sumTotal;
+
+                    tableBody.push([
+                        {text: 'TOTAL', bold: true, colSpan: 3, alignment: 'right'}, {}, {},
+                        {text: formatRupiah(totalCash), bold: true, alignment: 'right'},
+                        {text: formatRupiah(totalVa), bold: true, alignment: 'right'},
+                        {text: formatRupiah(totalAll), bold: true, alignment: 'right'}
+                    ]);
+
+                    const lastRowIndex = tableBody.length - 1;
                     content.push({
                         table: {
                             widths: ['10%', '25%', '20%', '15%', '15%', '15%'],
                             body: tableBody,
                         },
                         layout: {
-                            fillColor: (rowIndex) => rowIndex === 0 ? '#ededed' : null,
+                            fillColor: (rowIndex) => {
+                                if (rowIndex === 0 || rowIndex === lastRowIndex) return '#ededed';
+                                return null;
+                            },
                             hLineWidth: () => 0.5,
                             vLineWidth: () => 0.5
                         },
