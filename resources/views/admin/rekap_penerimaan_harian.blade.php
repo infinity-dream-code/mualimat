@@ -250,7 +250,7 @@
             searching: true,
             fixedHeader: false,
             cache: true,
-            pageLength: 10, maxTotalsRecords: 500,
+            pageLength: 10, maxTotalsRecords: 1000,
             lengthMenu: [10, 25, 50, 75, 100],
         };
 

@@ -841,10 +841,10 @@ function loadDtTotals(api, options, totalsXhrRef) {
         totalsXhrRef.abort();
     }
 
-    // Total hanya jika hasil filter <= maxTotalsRecords (default 500)
+    // Total hanya jika hasil filter <= maxTotalsRecords (default 1000)
     const maxTotals = Number(options.maxTotalsRecords) > 0
         ? Number(options.maxTotalsRecords)
-        : 500;
+        : 1000;
     let filteredCount = 0;
     try {
         const json = api.ajax.json();
