@@ -912,10 +912,33 @@ async function dataTableCreate(options) {
             url: options.dataUrl,
             type: "GET",
             data: function (d) {
+                const maxRecords = Number(options.maxRecords) || 0;
+                if (maxRecords > 0) {
+                    const pageLen = Number(d.length) || Number(options.pageLength) || 10;
+                    if (d.start >= maxRecords) {
+                        d.start = Math.max(0, maxRecords - pageLen);
+                    }
+                    if (d.start + pageLen > maxRecords) {
+                        d.length = Math.max(0, maxRecords - d.start);
+                    }
+                }
                 if (options.formId) {
                     return $.extend({}, d, collectDtFormParams(options.formId));
                 }
-            }, error: function (xhr, error, code) {
+            },
+            dataSrc: function (json) {
+                const maxRecords = Number(options.maxRecords) || 0;
+                if (maxRecords > 0 && json) {
+                    if (typeof json.recordsFiltered === 'number' && json.recordsFiltered > maxRecords) {
+                        json.recordsFiltered = maxRecords;
+                    }
+                    if (typeof json.recordsTotal === 'number' && json.recordsTotal > maxRecords) {
+                        json.recordsTotal = maxRecords;
+                    }
+                }
+                return json && json.data ? json.data : [];
+            },
+            error: function (xhr, error, code) {
                 const descriptions = {
                     '401': 'Permintaan gagal diproses. Silakan coba lagi.',
                     '404': 'Data tidak ditemukan!',

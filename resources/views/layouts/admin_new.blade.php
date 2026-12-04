@@ -261,7 +261,7 @@
                         <div
                             class="footer-container d-flex align-items-center justify-content-center py-3 flex-md-row flex-column">
                             <div class="mb-2 mb-md-0 text-center">
-                                Â©
+                                ©
                                 <script>
                                     document.write(new Date().getFullYear());
                                 </script>
@@ -418,7 +418,7 @@
 {{--    <script src="https://cdn.jsdelivr.net/npm/datatables.net-bs5@1.13.11/js/dataTables.bootstrap5.min.js"--}}
 {{--            integrity="sha256-3iXHrfSd4xzI1YyrooF0jG4OVwGiSAoU1+WdYwEwYZk=" crossorigin="anonymous" defer></script>--}}
     <script src="{{asset('main/libs/datatables-bs5/datatables-bootstrap5.js')}}"></script>
-    <script src="{{asset('js/datatableCustom/Datatable-0-4.min.js')}}?v=20261204-totals" defer></script>
+    <script src="{{asset('js/datatableCustom/Datatable-0-4.min.js')}}?v=20261204-max500" defer></script>
 
 {{--    @hasSection('datatable-responsive')--}}
 {{--        <script src="https://cdn.jsdelivr.net/npm/datatables.net-responsive@2.5.1/js/dataTables.responsive.min.js"--}}

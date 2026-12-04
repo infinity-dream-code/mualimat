@@ -268,7 +268,7 @@
     <script src="{{asset('main/libs/moment/moment.js')}}"></script>
     <script src="{{asset('main/libs/bootstrap-daterangepicker/bootstrap-daterangepicker.js')}}"></script>
     <script src="{{asset('main/libs/datatables-bs5/datatables-bootstrap5.js')}}"></script>
-    <script src="{{asset('js/datatableCustom/Datatable-0-4.min.js')}}?v=20261204-totals"></script>
+    <script src="{{asset('js/datatableCustom/Datatable-0-4.min.js')}}?v=20261204-max500"></script>
 
     <script>
         const select2 = $(`[data-control='select2']`);
@@ -285,8 +285,8 @@
             paging: true,
             searching: true,
             fixedHeader: false,
-            pageLength: 50,
-            lengthMenu: [50, 100, 250, 500],
+            pageLength: 10, maxRecords: 500,
+            lengthMenu: [10, 25, 50, 75, 100],
             select: true,
         };
 
