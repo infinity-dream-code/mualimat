@@ -613,10 +613,130 @@
                     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 });
 
-                const a = document.createElement("a");
-                a.href = URL.createObjectURL(blob);
-                a.download = wbTitle + " - " + String(kelasVal).replace(/~/g, " - ") + ".xlsx";
-                a.click();
+                const fileName = wbTitle + " - " + String(kelasVal).replace(/~/g, " - ") + ".xlsx";
+                const meta = {
+                    unitKelas: (unitVal !== 'Semua' ? unitVal + ' / ' : '') + String(kelasVal).replace(/~/g, " - "),
+                    thnAka: thnAkaVal,
+                    dari: (tanggalRange[0] || '').trim(),
+                    hingga: (tanggalRange[1] || tanggalRange[0] || '').trim(),
+                };
+
+                return openRekapPreview({
+                    title: wbTitle,
+                    meta,
+                    header,
+                    rows,
+                    grand,
+                    textCols,
+                    fileName,
+                    blob,
+                });
+            }
+
+            function formatRpPreview(n) {
+                const num = Number(n) || 0;
+                return 'Rp ' + num.toLocaleString('id-ID');
+            }
+
+            function openRekapPreview({ title, meta, header, rows, grand, textCols, fileName, blob }) {
+                const blobUrl = URL.createObjectURL(blob);
+                const esc = (v) => String(v ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;');
+
+                let bodyRows = '';
+                let lastThn = null;
+                rows.forEach((r) => {
+                    const thn = String(r.Thn || '').trim();
+                    if (thn !== lastThn) {
+                        lastThn = thn;
+                        bodyRows += `<tr class="section"><td colspan="${header.length}">Tahun Akademik: ${esc(thn || '-')}</td></tr>`;
+                    }
+                    bodyRows += '<tr>' + header.map((h) => {
+                        const val = r[h];
+                        if (textCols.has(h)) {
+                            return `<td>${esc(val)}</td>`;
+                        }
+                        return `<td class="num">${formatRpPreview(val)}</td>`;
+                    }).join('') + '</tr>';
+                });
+
+                const grandCells = header.map((h, idx) => {
+                    if (idx === 0) return '<td><strong>GRAND TOTAL</strong></td>';
+                    if (textCols.has(h)) return '<td></td>';
+                    return `<td class="num"><strong>${formatRpPreview(grand[h] ?? 0)}</strong></td>`;
+                }).join('');
+
+                const thead = header.map((h) => `<th>${esc(h)}</th>`).join('');
+                const html = `<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>${esc(title)} — Preview</title>
+<style>
+  body { font-family: Arial, Helvetica, sans-serif; margin: 16px; color: #222; }
+  .toolbar { position: sticky; top: 0; background: #fff; padding: 10px 0 14px; border-bottom: 1px solid #ddd; margin-bottom: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; z-index: 2; }
+  .toolbar button { background: #2f6fed; color: #fff; border: 0; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; }
+  .toolbar button:hover { background: #1f57c8; }
+  .toolbar .hint { color: #666; font-size: 13px; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  .meta { font-size: 13px; margin-bottom: 12px; line-height: 1.5; }
+  .wrap { overflow: auto; max-width: 100%; }
+  table { border-collapse: collapse; font-size: 12px; min-width: 100%; }
+  th, td { border: 1px solid #bbb; padding: 4px 6px; white-space: nowrap; }
+  th { background: #ededed; text-align: center; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.section td { background: #e7e6e6; font-weight: 700; }
+  tr.total td { background: #f7f7f7; }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <button type="button" id="btn-download">Download Excel</button>
+    <span class="hint">Preview dulu — unduh jika sudah sesuai.</span>
+  </div>
+  <h1>${esc(title)}</h1>
+  <div class="meta">
+    <div><strong>Unit / Kelas:</strong> ${esc(meta.unitKelas)}</div>
+    <div><strong>Tahun Akademik:</strong> ${esc(meta.thnAka)}</div>
+    <div><strong>Dari:</strong> ${esc(meta.dari)} &nbsp; <strong>Hingga:</strong> ${esc(meta.hingga)}</div>
+  </div>
+  <div class="wrap">
+    <table>
+      <thead><tr>${thead}</tr></thead>
+      <tbody>
+        ${bodyRows}
+        <tr class="total">${grandCells}</tr>
+      </tbody>
+    </table>
+  </div>
+  <script>
+    document.getElementById('btn-download').addEventListener('click', function () {
+      var a = document.createElement('a');
+      a.href = ${JSON.stringify(blobUrl)};
+      a.download = ${JSON.stringify(fileName)};
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    });
+  </script>
+</body>
+</html>`;
+
+                const previewWin = window.open('', '_blank');
+                if (!previewWin) {
+                    const a = document.createElement('a');
+                    a.href = blobUrl;
+                    a.download = fileName;
+                    a.click();
+                    return false;
+                }
+                previewWin.document.open();
+                previewWin.document.write(html);
+                previewWin.document.close();
+                return true;
             }
 
             function fullBorder() {
@@ -675,9 +795,13 @@
 
                         const result = await response.json();
                         let tableRow = generateTableRow(result.data, result.kelas)
-                        await exportExcel(tableRow, params, result.kelas)
+                        const opened = await exportExcel(tableRow, params, result.kelas)
 
-                        successAlert('Sukses, Rekap telah dicetak');
+                        if (opened === false) {
+                            successAlert('Sukses, file Excel telah diunduh.<br><small>Izinkan pop-up agar preview terbuka di tab baru.</small>');
+                        } else {
+                            successAlert('Sukses, preview rekap dibuka di tab baru.<br><small>Cek dulu, lalu klik <b>Download Excel</b> jika sudah sesuai.</small>');
+                        }
                     } catch (error) {
                         if (error.status === 422) {
                             const errors = error.error || error.errors;
