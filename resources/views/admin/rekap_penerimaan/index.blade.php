@@ -721,7 +721,7 @@
       a.click();
       a.remove();
     });
-  </script>
+  <\/script>
 </body>
 </html>`;
 
