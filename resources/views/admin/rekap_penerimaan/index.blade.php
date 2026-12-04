@@ -228,7 +228,7 @@
 @section('script')
     <script src="{{asset('main/libs/select2/select2.js')}}"></script>
     <script src="{{asset('main/libs/datatables-bs5/datatables-bootstrap5.js')}}"></script>
-    <script src="{{asset('js/datatableCustom/Datatable-0-4.min.js')}}?v=20261103-nodup"></script>
+    <script src="{{asset('js/datatableCustom/Datatable-0-4.min.js')}}?v=20261204-totals"></script>
     <script src="{{asset('main/libs/moment/moment.js')}}"></script>
     <script src="{{asset('main/libs/bootstrap-daterangepicker/bootstrap-daterangepicker.js')}}"></script>
 
@@ -243,6 +243,7 @@
             formId: 'rekapForm',
             columnUrl: '{{($columnsUrl??null)}}',
             dataUrl: '{{($datasUrl??null)}}',
+            totalsUrl: '{{ route('admin.rekap-penerimaan.get-totals') }}',
             dataColumns: [],
             thead: true,
             tfoot: true,
@@ -251,8 +252,8 @@
             fixedHeader: false,
             select: false,
             cache: true,
-            pageLength: 10,
-            lengthMenu: [10, 25, 50, 75, 100],
+            pageLength: 50,
+            lengthMenu: [50, 100, 250, 500],
             buttons: ['copy', 'excel', 'pdf'],
         };
 
@@ -674,7 +675,7 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<title>${esc(title)} — Preview</title>
+<title>${esc(title)} � Preview</title>
 <style>
   body { font-family: Arial, Helvetica, sans-serif; margin: 16px; color: #222; }
   .toolbar { position: sticky; top: 0; background: #fff; padding: 10px 0 14px; border-bottom: 1px solid #ddd; margin-bottom: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; z-index: 2; }
@@ -695,7 +696,7 @@
 <body>
   <div class="toolbar">
     <button type="button" id="btn-download">Download Excel</button>
-    <span class="hint">Preview dulu — unduh jika sudah sesuai.</span>
+    <span class="hint">Preview dulu � unduh jika sudah sesuai.</span>
   </div>
   <h1>${esc(title)}</h1>
   <div class="meta">
@@ -812,11 +813,11 @@
                         } else {
                             const errorMessages = {
                                 401: 'Permintaan gagal diproses. Silakan coba lagi.',
-                                403: 'Anda tidak memiliki izin untuk mengakses halaman ini 😖',
-                                404: 'Halaman yang dituju tidak ditemukan 🧐',
-                                405: 'Metode tidak valid 🧐 <br>silahkan muat ulang halaman dan coba lagi!',
+                                403: 'Anda tidak memiliki izin untuk mengakses halaman ini ??',
+                                404: 'Halaman yang dituju tidak ditemukan ??',
+                                405: 'Metode tidak valid ?? <br>silahkan muat ulang halaman dan coba lagi!',
                                 419: 'Permintaan gagal diproses. Silakan coba lagi.',
-                                429: 'Terlalu banyak permintaan akses <br>silahkan tunggu beberapa saat 🙏',
+                                429: 'Terlalu banyak permintaan akses <br>silahkan tunggu beberapa saat ??',
                             };
                             errorAlert(errorMessages[error.status] || "Terjadi kesalahan, silahkan coba memuat ulang halaman");
                         }

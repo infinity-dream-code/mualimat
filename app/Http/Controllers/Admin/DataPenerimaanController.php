@@ -239,6 +239,22 @@ class DataPenerimaanController extends Controller
         }
     }
 
+    public function getTotals(Request $request)
+    {
+        $query = $this->buildPenerimaanFilteredQuery($request);
+        $totalTagihan = (float) ($query->sum("scctbill.BILLAM") ?? 0);
+
+        return response()->json([
+            "totals" => [
+                "tagihan" => [
+                    "location" => 8,
+                    "value" => $totalTagihan,
+                    "columnType" => "currency",
+                ],
+            ],
+        ]);
+    }
+
     public function getData(Request $request)
     {
         $draw = $request->get("draw");
@@ -266,6 +282,81 @@ class DataPenerimaanController extends Controller
                 $columnSortOrder = $order_arr[0]["dir"] ?? "desc";
             }
         }
+
+        $whereAny = ["scctcust.nmcust", "scctcust.nocust"];
+        $query = $this->buildPenerimaanFilteredQuery($request);
+
+        $select = array_unique(array_merge($whereAny, [
+            "scctbill.AA",
+            "scctbill.BILLNM",
+            "scctbill.BILLAM",
+            "scctbill.PAIDST",
+            "scctbill.PAIDDT",
+            "scctbill.BTA",
+            "scctbill.CUSTID",
+            "scctbill.FIDBANK",
+            "scctcust.CODE02",
+            "scctcust.DESC02",
+            "scctcust.DESC03",
+        ]));
+
+        // Tambahkan COALESCE secara terpisah
+        $select[] = DB::raw("COALESCE(scctbill.FUrutan, 0) as FUrutan");
+
+        // Total records
+        $totalRecordsQuery = scctbill::query()
+            ->leftJoin("scctcust", "scctcust.CUSTID", "scctbill.CUSTID")
+            ->where("scctbill.PAIDST", 1)
+            ->where("scctbill.FSTSBolehBayar", 1)
+            ->where("scctbill.PAIDDT", "!=", null);
+        $this->applyUnitScope($totalRecordsQuery);
+        $totalRecords = $totalRecordsQuery->count();
+
+        $totalRecordswithFilter = (clone $query)->count();
+
+        $rowperpage = $rowperpage == "poll" ? $totalRecords : $rowperpage;
+
+        // order by nmcust DESC dan FUrutan DESC
+        $records = (clone $query)
+            ->reorder()
+            ->orderBy('scctcust.nmcust', 'desc')
+            ->orderBy('scctbill.FUrutan', 'desc')
+            ->select($select)
+            ->whereAny($whereAny, "like", "%" . $searchValue . "%")
+            ->skip($start)
+            ->take($rowperpage)
+            ->get();
+
+        $records = $records->map(function ($item, $index) use ($request) {
+            $item->NOVA = match (strtolower($item->CODE02)) {
+                "mts" => scctcust::showVAMTS($item->nocust),
+                "ma" => scctcust::showVAMA($item->nocust),
+                default => "",
+            };
+
+            // Pastikan FUrutan selalu 0 jika null
+            if ($item->FUrutan === null) {
+                $item->FUrutan = 0;
+            }
+
+            return $item;
+        });
+
+        $records->toArray();
+
+        $response = [
+            "draw" => intval($draw),
+            "recordsTotal" => $totalRecords ?? 0,
+            "recordsFiltered" => $totalRecordswithFilter ?? 0,
+            "data" => $records ?? [],
+        ];
+        return response()->json($response);
+    }
+
+    private function buildPenerimaanFilteredQuery(Request $request)
+    {
+        $search_arr = $request->get("search", []);
+        $searchValue = $search_arr["value"] ?? "";
 
         $filters = [];
         $filterQuery = null;
@@ -401,23 +492,6 @@ class DataPenerimaanController extends Controller
 
         $whereAny = ["scctcust.nmcust", "scctcust.nocust"];
 
-        $select = array_unique(array_merge($whereAny, [
-            "scctbill.AA",
-            "scctbill.BILLNM",
-            "scctbill.BILLAM",
-            "scctbill.PAIDST",
-            "scctbill.PAIDDT",
-            "scctbill.BTA",
-            "scctbill.CUSTID",
-            "scctbill.FIDBANK",
-            "scctcust.CODE02",
-            "scctcust.DESC02",
-            "scctcust.DESC03",
-        ]));
-
-        // Tambahkan COALESCE secara terpisah
-        $select[] = DB::raw("COALESCE(scctbill.FUrutan, 0) as FUrutan");
-
         $query = scctbill::leftJoin(
             "scctcust",
             "scctcust.CUSTID",
@@ -436,62 +510,7 @@ class DataPenerimaanController extends Controller
 
         $this->applyUnitScope($query);
 
-        // Total records
-        $totalRecordsQuery = scctbill::query()
-            ->leftJoin("scctcust", "scctcust.CUSTID", "scctbill.CUSTID")
-            ->where("scctbill.PAIDST", 1)
-            ->where("scctbill.FSTSBolehBayar", 1)
-            ->where("scctbill.PAIDDT", "!=", null);
-        $this->applyUnitScope($totalRecordsQuery);
-        $totalRecords = $totalRecordsQuery->count();
-
-        $totalRecordswithFilter = (clone $query)->count();
-        $totalTagihan = (float) ((clone $query)->sum("scctbill.BILLAM") ?? 0);
-
-        $rowperpage = $rowperpage == "poll" ? $totalRecords : $rowperpage;
-
-        // order by nmcust DESC dan FUrutan DESC
-        $records = (clone $query)
-            ->reorder()
-            ->orderBy('scctcust.nmcust', 'desc')
-            ->orderBy('scctbill.FUrutan', 'desc')
-            ->select($select)
-            ->whereAny($whereAny, "like", "%" . $searchValue . "%")
-            ->skip($start)
-            ->take($rowperpage)
-            ->get();
-
-        $records = $records->map(function ($item, $index) use ($request) {
-            $item->NOVA = match (strtolower($item->CODE02)) {
-                "mts" => scctcust::showVAMTS($item->nocust),
-                "ma" => scctcust::showVAMA($item->nocust),
-                default => "",
-            };
-
-            // Pastikan FUrutan selalu 0 jika null
-            if ($item->FUrutan === null) {
-                $item->FUrutan = 0;
-            }
-
-            return $item;
-        });
-
-        $records->toArray();
-
-        $response = [
-            "draw" => intval($draw),
-            "recordsTotal" => $totalRecords ?? 0,
-            "recordsFiltered" => $totalRecordswithFilter ?? 0,
-            "data" => $records ?? [],
-            "totals" => [
-                "tagihan" => [
-                    "location" => 8,
-                    "value" => $totalTagihan,
-                    "columnType" => "currency",
-                ],
-            ],
-        ];
-        return response()->json($response);
+        return $query;
     }
 
     private function applyUnitScope($query): void

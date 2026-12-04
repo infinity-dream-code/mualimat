@@ -118,6 +118,30 @@ class RekapCekPelunasanController extends Controller
         ];
     }
 
+    public function getTotals(Request $request)
+    {
+        $grouped = $this->buildRekapCekPelunasanGroupedQuery($request)
+            ->reorder()
+            ->selectRaw(
+                "SUM(CASE WHEN scctbill.PAIDST = 0 THEN scctbill.BILLAM ELSE 0 END) AS BILL_TOTAL",
+            )
+            ->groupBy("scctcust.CUSTID");
+
+        $total = (float) (DB::query()
+            ->fromSub($grouped, "g")
+            ->sum("BILL_TOTAL") ?? 0);
+
+        return response()->json([
+            "totals" => [
+                "BILL_TOTAL" => [
+                    "location" => 7,
+                    "value" => $total,
+                    "columnType" => "currency",
+                ],
+            ],
+        ]);
+    }
+
     public function getData(Request $request)
     {
         $draw = $request->get("draw");
@@ -145,10 +169,75 @@ class RekapCekPelunasanController extends Controller
             }
         }
 
+        [$filterQuery, $filtersiswaQuery] = $this->resolveRekapCekPelunasanFilters($request);
+
+        $whereAny = ["scctcust.nmcust", "scctcust.nocust"];
+
+        $select = array_unique(
+            array_merge($whereAny, [
+                "scctcust.CUSTID",
+                "scctcust.CODE02",
+                "scctcust.DESC02",
+                "scctcust.DESC03",
+            ]),
+        );
+
+        $totalRecordsQuery = scctcust::query()->where("scctcust.STCUST", 1);
+        UnitScope::apply($totalRecordsQuery, $this->unitScope);
+        $totalRecords = $totalRecordsQuery->count();
+
+        $totalRecordswithFilterQuery = scctcust::where("scctcust.STCUST", 1)
+            ->where(function ($query) use ($filtersiswaQuery) {
+                if ($filtersiswaQuery) {
+                    $filtersiswaQuery($query);
+                }
+            });
+        UnitScope::apply($totalRecordswithFilterQuery, $this->unitScope);
+        $totalRecordswithFilter = $totalRecordswithFilterQuery->count();
+
+        $rowperpage = $rowperpage == "poll" ? $totalRecords : $rowperpage;
+        $records = $this->buildRekapCekPelunasanGroupedQuery($request)
+            ->orderBy('scctcust.nmcust', 'asc')
+            ->select($select)
+            ->addSelect(DB::raw('COALESCE(MIN(scctbill.PAIDST), 0) as status_kelunasan'))
+            ->addSelect(
+                DB::raw(
+                    "SUM(CASE WHEN scctbill.PAIDST = 0 THEN scctbill.BILLAM ELSE 0 END) AS 'BILL_TOTAL'",
+                ),
+            )
+            ->groupBy("scctcust.CUSTID")
+            ->skip($start)
+            ->take($rowperpage)
+            ->get();
+
+        $records = $records->map(function ($item, $index) use ($request) {
+            $item->NOVA = match (strtolower($item->CODE02 ?? '')) {
+                "mts" => scctcust::showVAMTS($item->nocust ?? ''),
+                "ma" => scctcust::showVAMA($item->nocust ?? ''),
+                default => "",
+            };
+
+            $item->item_id = $item["CUSTID"];
+
+            return $item;
+        });
+
+        $records->toArray();
+
+        $response = [
+            "draw" => intval($draw),
+            "recordsTotal" => $totalRecords ?? 0,
+            "recordsFiltered" => $totalRecordswithFilter ?? 0,
+            "data" => $records ?? [],
+        ];
+        return response()->json($response);
+    }
+
+    private function resolveRekapCekPelunasanFilters(Request $request): array
+    {
         $filters = [];
-        $filterQuery = [];
-        $filtersiswa = [];
-        $filtersiswaQuery = [];
+        $filterQuery = null;
+        $filtersiswaQuery = null;
 
         $filter = $request->input("filter");
         if ($filter) {
@@ -286,7 +375,6 @@ class RekapCekPelunasanController extends Controller
                     return isset($item[0]) && is_string($item[0]) && str_contains($item[0], 'scctcust.');
                 }));
 
-                $filtersiswaQuery = null;
                 if (!empty($filtersiswa)) {
                     $filtersiswaQuery = function ($query) use ($filtersiswa) {
                         foreach ($filtersiswa as $filter) {
@@ -309,32 +397,18 @@ class RekapCekPelunasanController extends Controller
             }
         }
 
+        return [$filterQuery, $filtersiswaQuery];
+    }
+
+    private function buildRekapCekPelunasanGroupedQuery(Request $request)
+    {
+        $search_arr = $request->get("search", []);
+        $searchValue = $search_arr["value"] ?? "";
+        [$filterQuery] = $this->resolveRekapCekPelunasanFilters($request);
+
         $whereAny = ["scctcust.nmcust", "scctcust.nocust"];
 
-        $select = array_unique(
-            array_merge($whereAny, [
-                "scctcust.CUSTID",
-                "scctcust.CODE02",
-                "scctcust.DESC02",
-                "scctcust.DESC03",
-            ]),
-        );
-
-        $totalRecordsQuery = scctcust::query()->where("scctcust.STCUST", 1);
-        UnitScope::apply($totalRecordsQuery, $this->unitScope);
-        $totalRecords = $totalRecordsQuery->count();
-
-        $totalRecordswithFilterQuery = scctcust::where("scctcust.STCUST", 1)
-            ->where(function ($query) use ($filtersiswaQuery) {
-                if ($filtersiswaQuery) {
-                    $filtersiswaQuery($query);
-                }
-            });
-        UnitScope::apply($totalRecordswithFilterQuery, $this->unitScope);
-        $totalRecordswithFilter = $totalRecordswithFilterQuery->count();
-
-        $rowperpage = $rowperpage == "poll" ? $totalRecords : $rowperpage;
-        $recordsQuery = scctcust::leftJoin(
+        $query = scctcust::leftJoin(
             "scctbill",
             "scctcust.CUSTID",
             "scctbill.CUSTID",
@@ -347,41 +421,9 @@ class RekapCekPelunasanController extends Controller
                     $filterQuery($query);
                 }
             });
-        UnitScope::apply($recordsQuery, $this->unitScope);
-        $records = $recordsQuery->orderBy('scctcust.nmcust', 'asc')
-            ->select($select)
-            ->addSelect(DB::raw('COALESCE(MIN(scctbill.PAIDST), 0) as status_kelunasan'))
-            ->addSelect(
-                DB::raw(
-                    "SUM(CASE WHEN scctbill.PAIDST = 0 THEN scctbill.BILLAM ELSE 0 END) AS 'BILL_TOTAL'",
-                ),
-            )
-            ->groupBy("scctcust.CUSTID")
-            ->skip($start)
-            ->take($rowperpage)
-            ->get();
+        UnitScope::apply($query, $this->unitScope);
 
-        $records = $records->map(function ($item, $index) use ($request) {
-            $item->NOVA = match (strtolower($item->CODE02 ?? '')) {
-                "mts" => scctcust::showVAMTS($item->nocust ?? ''),
-                "ma" => scctcust::showVAMA($item->nocust ?? ''),
-                default => "",
-            };
-
-            $item->item_id = $item["CUSTID"];
-
-            return $item;
-        });
-
-        $records->toArray();
-
-        $response = [
-            "draw" => intval($draw),
-            "recordsTotal" => $totalRecords ?? 0,
-            "recordsFiltered" => $totalRecordswithFilter ?? 0,
-            "data" => $records ?? [],
-        ];
-        return response()->json($response);
+        return $query;
     }
 
     public function cetakKartuSiswa(Request $request)

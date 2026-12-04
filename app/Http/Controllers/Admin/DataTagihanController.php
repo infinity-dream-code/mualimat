@@ -655,6 +655,22 @@ class DataTagihanController extends Controller
         }
     }
 
+    public function getTotals(Request $request)
+    {
+        $query = $this->buildDataTagihanFilteredQuery($request);
+        $totalTagihan = (float) ($query->sum("scctbill.BILLAM") ?? 0);
+
+        return response()->json([
+            "totals" => [
+                "tagihan" => [
+                    "location" => 9,
+                    "value" => $totalTagihan,
+                    "columnType" => "currency",
+                ],
+            ],
+        ]);
+    }
+
     public function getData(Request $request)
     {
         $draw = $request->get("draw");
@@ -664,8 +680,6 @@ class DataTagihanController extends Controller
         $columnIndex_arr = $request->get("order", []);
         $columnName_arr = $request->get("columns", []);
         $order_arr = $request->get("order", []);
-        $search_arr = $request->get("search", []);
-        $searchValue = $search_arr["value"] ?? "";
 
         $columnName = "scctbill.FUrutan";
         $columnSortOrder = "asc";
@@ -681,6 +695,68 @@ class DataTagihanController extends Controller
                 $columnSortOrder = $order_arr[0]["dir"] ?? "desc";
             }
         }
+
+        $query = $this->buildDataTagihanFilteredQuery($request);
+
+        $whereAny = ["scctcust.nmcust", "scctcust.nocust"];
+
+        $select = array_unique(
+            array_merge($whereAny, [
+                "scctbill.AA",
+                "scctbill.BILLNM",
+                "scctbill.BILLAC",
+                "scctbill.FTGLTagihan",
+                "scctbill.BILLAM",
+                "scctbill.PAIDST",
+                "scctbill.PAIDDT",
+                "scctbill.BTA",
+                "scctbill.FUrutan",
+                "scctbill.FIDBANK",
+                "scctbill.CUSTID",
+                "scctcust.CODE02",
+                "scctcust.DESC02",
+                "scctcust.DESC03",
+            ]),
+        );
+
+        $totalRecords = scctbill::where("scctbill.PAIDST", 0)
+            ->where("scctbill.FSTSBolehBayar", 1)
+            ->count();
+
+        $totalRecordswithFilter = (clone $query)->count();
+
+        $rowperpage = $rowperpage == "poll" ? $totalRecords : $rowperpage;
+        $records = (clone $query)
+            ->orderBy($columnName, $columnSortOrder)
+            ->select($select)
+            ->skip($start)
+            ->take($rowperpage)
+            ->get();
+
+        $records = $records->map(function ($item, $index) use ($request) {
+            $item->NOVA = match (strtolower($item->CODE02)) {
+                "mts" => scctcust::showVAMTS($item->nocust),
+                "ma" => scctcust::showVAMA($item->nocust),
+                default => "",
+            };
+
+            $item->item_id = $item['AA'];
+            return $item;
+        });
+
+        $response = [
+            "draw" => intval($draw),
+            "recordsTotal" => $totalRecords ?? 0,
+            "recordsFiltered" => $totalRecordswithFilter ?? 0,
+            "data" => $records ?? [],
+        ];
+        return response()->json($response);
+    }
+
+    private function buildDataTagihanFilteredQuery(Request $request)
+    {
+        $search_arr = $request->get("search", []);
+        $searchValue = $search_arr["value"] ?? "";
 
         $filters = [];
         $filterQuery = null;
@@ -794,25 +870,6 @@ class DataTagihanController extends Controller
 
         $whereAny = ["scctcust.nmcust", "scctcust.nocust"];
 
-        $select = array_unique(
-            array_merge($whereAny, [
-                "scctbill.AA",
-                "scctbill.BILLNM",
-                "scctbill.BILLAC",
-                "scctbill.FTGLTagihan",
-                "scctbill.BILLAM",
-                "scctbill.PAIDST",
-                "scctbill.PAIDDT",
-                "scctbill.BTA",
-                "scctbill.FUrutan",
-                "scctbill.FIDBANK",
-                "scctbill.CUSTID",
-                "scctcust.CODE02",
-                "scctcust.DESC02",
-                "scctcust.DESC03",
-            ]),
-        );
-
         $query = scctbill::leftJoin(
             "scctcust",
             "scctcust.CUSTID",
@@ -851,38 +908,7 @@ class DataTagihanController extends Controller
                     END
                 ");
 
-        $totalRecords = scctbill::where("scctbill.PAIDST", 0)
-            ->where("scctbill.FSTSBolehBayar", 1)
-            ->count();
-
-        $totalRecordswithFilter = (clone $query)->count();
-
-        $rowperpage = $rowperpage == "poll" ? $totalRecords : $rowperpage;
-        $records = (clone $query)
-            ->orderBy($columnName, $columnSortOrder)
-            ->select($select)
-            ->skip($start)
-            ->take($rowperpage)
-            ->get();
-
-        $records = $records->map(function ($item, $index) use ($request) {
-            $item->NOVA = match (strtolower($item->CODE02)) {
-                "mts" => scctcust::showVAMTS($item->nocust),
-                "ma" => scctcust::showVAMA($item->nocust),
-                default => "",
-            };
-
-            $item->item_id = $item['AA'];
-            return $item;
-        });
-
-        $response = [
-            "draw" => intval($draw),
-            "recordsTotal" => $totalRecords ?? 0,
-            "recordsFiltered" => $totalRecordswithFilter ?? 0,
-            "data" => $records ?? [],
-        ];
-        return response()->json($response);
+        return $query;
     }
 
     public function getDataRekap(Request $request)

@@ -173,6 +173,22 @@ class CekPelunasanController extends Controller
         }
     }
 
+    public function getTotals(Request $request)
+    {
+        $query = $this->buildCekPelunasanFilteredQuery($request);
+        $totalTagihan = (float) ($query->sum('scctbill.BILLAM') ?? 0);
+
+        return response()->json([
+            'totals' => [
+                'tagihan' => [
+                    'location' => 7,
+                    'value' => $totalTagihan,
+                    'columnType' => 'currency',
+                ],
+            ],
+        ]);
+    }
+
     public function getData(Request $request)
     {
         $draw = $request->get('draw');
@@ -202,6 +218,107 @@ class CekPelunasanController extends Controller
                 $hasUserOrder = true;
             }
         }
+
+        $whereAny = [
+            'scctcust.NMCUST',
+            'scctcust.NOCUST',
+        ];
+
+        $query = $this->buildCekPelunasanFilteredQuery($request);
+
+        $select = array_unique(array_merge($whereAny, [
+            'scctbill.AA',
+            'scctbill.BILLNM',
+            'scctbill.BILLAC',
+            'scctbill.BILLAM',
+            'scctbill.PAIDST',
+            'scctbill.PAIDDT',
+            'scctbill.BTA',
+            'scctbill.FIDBANK',
+            'scctbill.FUrutan',
+            'scctcust.CODE02',
+            'scctcust.DESC02',
+            'scctcust.NUM2ND',
+            'scctbill.CUSTID',
+        ]));
+
+        $totalRecordsQuery = scctbill::query()
+            ->leftJoin('scctcust', 'scctcust.CUSTID', 'scctbill.CUSTID')
+            ->where('scctbill.FSTSBolehBayar', 1)
+            ->where('scctcust.STCUST', 1);
+        UnitScope::apply($totalRecordsQuery, $this->unitScope);
+        $totalRecords = $totalRecordsQuery->count();
+
+        $totalRecordswithFilter = (clone $query)->count();
+
+        $rowperpage = $rowperpage == "poll" ? $totalRecords : $rowperpage;
+        $recordsQuery = (clone $query)->select($select)
+            ->whereAny($whereAny, 'like', '%' . $searchValue . '%');
+
+        // Default / cetak: NIS asc, periode asc. User column click overrides primary sort.
+        if ($hasUserOrder) {
+            $recordsQuery->orderBy($columnName, $columnSortOrder)
+                ->orderBy('scctcust.NOCUST', 'asc')
+                ->orderBy('scctbill.BILLAC', 'asc');
+        } else {
+            $recordsQuery->orderBy('scctcust.NOCUST', 'asc')
+                ->orderBy('scctbill.BILLAC', 'asc');
+        }
+
+        $records = $recordsQuery
+            ->skip($start)
+            ->take($rowperpage)
+            ->get();
+
+        $normalizePaidDt = static function ($value) {
+            if ($value === null || $value === '' || $value === '-') {
+                return null;
+            }
+            $raw = trim((string) $value);
+            if ($raw === '0000-00-00' || str_starts_with($raw, '0000-00-00')) {
+                return null;
+            }
+            try {
+                $dt = Carbon::parse($raw);
+                if ((int) $dt->format('Y') < 1971) {
+                    return null;
+                }
+                return $dt->format('Y-m-d H:i:s');
+            } catch (\Throwable $e) {
+                return null;
+            }
+        };
+
+        $records = $records->map(function ($item) use ($normalizePaidDt, $request) {
+            if ($request->get("length") != "poll") {
+                $item->item_id = $item['AA'];
+                $item->CUSTID = $item['CUSTID'];
+            }
+            $item->BILLAC = $item->BILLAC !== null && $item->BILLAC !== ''
+                ? (string) $item->BILLAC
+                : '-';
+            $item->PAIDDT = $normalizePaidDt($item->PAIDDT ?? null);
+            return $item;
+        });
+
+        $data = $records->map(fn ($item) => $item instanceof \Illuminate\Database\Eloquent\Model
+            ? $item->toArray()
+            : (array) $item
+        )->values()->all();
+
+        $response = [
+            "draw" => intval($draw),
+            "recordsTotal" => $totalRecords ?? 0,
+            "recordsFiltered" => $totalRecordswithFilter ?? 0,
+            "data" => $data,
+        ];
+        return response()->json($response);
+    }
+
+    private function buildCekPelunasanFilteredQuery(Request $request)
+    {
+        $search_arr = $request->get('search', []);
+        $searchValue = $search_arr['value'] ?? '';
 
         $filters = [];
         $filterQuery = null;
@@ -264,7 +381,6 @@ class CekPelunasanController extends Controller
                             break;
                         case "post":
                         case "periode":
-                            // "all"/Semua → tampil semua (abaikan pilihan lain)
                             if (is_array($val) && in_array("all", $val, true)) {
                                 break;
                             }
@@ -316,22 +432,6 @@ class CekPelunasanController extends Controller
             'scctcust.NOCUST',
         ];
 
-        $select = array_unique(array_merge($whereAny, [
-            'scctbill.AA',
-            'scctbill.BILLNM',
-            'scctbill.BILLAC',
-            'scctbill.BILLAM',
-            'scctbill.PAIDST',
-            'scctbill.PAIDDT',
-            'scctbill.BTA',
-            'scctbill.FIDBANK',
-            'scctbill.FUrutan',
-            'scctcust.CODE02',
-            'scctcust.DESC02',
-            'scctcust.NUM2ND',
-            'scctbill.CUSTID',
-        ]));
-
         $query = scctbill::leftJoin('scctcust', 'scctcust.CUSTID', 'scctbill.CUSTID')
             ->where('scctbill.FSTSBolehBayar', 1)
             ->where('scctcust.STCUST', 1)
@@ -343,84 +443,6 @@ class CekPelunasanController extends Controller
             });
         UnitScope::apply($query, $this->unitScope);
 
-        $totalRecordsQuery = scctbill::query()
-            ->leftJoin('scctcust', 'scctcust.CUSTID', 'scctbill.CUSTID')
-            ->where('scctbill.FSTSBolehBayar', 1)
-            ->where('scctcust.STCUST', 1);
-        UnitScope::apply($totalRecordsQuery, $this->unitScope);
-        $totalRecords = $totalRecordsQuery->count();
-
-        $totalRecordswithFilter = (clone $query)->count();
-        $totalTagihan = (float) ((clone $query)->sum('scctbill.BILLAM') ?? 0);
-
-        $rowperpage = $rowperpage == "poll" ? $totalRecords : $rowperpage;
-        $recordsQuery = (clone $query)->select($select)
-            ->whereAny($whereAny, 'like', '%' . $searchValue . '%');
-
-        // Default / cetak: NIS asc, periode asc. User column click overrides primary sort.
-        if ($hasUserOrder) {
-            $recordsQuery->orderBy($columnName, $columnSortOrder)
-                ->orderBy('scctcust.NOCUST', 'asc')
-                ->orderBy('scctbill.BILLAC', 'asc');
-        } else {
-            $recordsQuery->orderBy('scctcust.NOCUST', 'asc')
-                ->orderBy('scctbill.BILLAC', 'asc');
-        }
-
-        $records = $recordsQuery
-            ->skip($start)
-            ->take($rowperpage)
-            ->get();
-
-        $normalizePaidDt = static function ($value) {
-            if ($value === null || $value === '' || $value === '-') {
-                return null;
-            }
-            $raw = trim((string) $value);
-            if ($raw === '0000-00-00' || str_starts_with($raw, '0000-00-00')) {
-                return null;
-            }
-            try {
-                $dt = Carbon::parse($raw);
-                if ((int) $dt->format('Y') < 1971) {
-                    return null;
-                }
-                return $dt->format('Y-m-d H:i:s');
-            } catch (\Throwable $e) {
-                return null;
-            }
-        };
-
-        $records = $records->map(function ($item) use ($normalizePaidDt, $request) {
-            if ($request->get("length") != "poll") {
-                $item->item_id = $item['AA'];
-                $item->CUSTID = $item['CUSTID'];
-            }
-            $item->BILLAC = $item->BILLAC !== null && $item->BILLAC !== ''
-                ? (string) $item->BILLAC
-                : '-';
-            $item->PAIDDT = $normalizePaidDt($item->PAIDDT ?? null);
-            return $item;
-        });
-
-        $data = $records->map(fn ($item) => $item instanceof \Illuminate\Database\Eloquent\Model
-            ? $item->toArray()
-            : (array) $item
-        )->values()->all();
-
-        $response = [
-            "draw" => intval($draw),
-            "recordsTotal" => $totalRecords ?? 0,
-            "recordsFiltered" => $totalRecordswithFilter ?? 0,
-            "data" => $data,
-            "totals" => [
-                "tagihan" => [
-                    "location" => 7,
-                    "value" => $totalTagihan,
-                    "columnType" => "currency",
-                ],
-            ],
-        ];
-        return response()->json($response);
+        return $query;
     }
 }

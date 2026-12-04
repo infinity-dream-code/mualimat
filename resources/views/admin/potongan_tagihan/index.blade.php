@@ -252,14 +252,15 @@
             formId: 'filter_form',
             columnUrl: '{{($columnsUrl??null)}}',
             dataUrl: '{{($datasUrl??null)}}',
+            totalsUrl: '{{ route('admin.potongan-tagihan.get-totals') }}',
             dataColumns: [],
             thead: true,
             tfoot: true,
             paging: true,
             searching: true,
             fixedHeader: false,
-            pageLength: 10,
-            lengthMenu: [10, 25, 50, 75, 100],
+            pageLength: 50,
+            lengthMenu: [50, 100, 250, 500],
             buttons: ['copy', 'excel', 'pdf'],
             select: 'multi',
         };
@@ -771,11 +772,11 @@
                         } else {
                             const errorMessages = {
                                 401: 'Permintaan gagal diproses. Silakan coba lagi.',
-                                403: 'Anda tidak memiliki izin untuk mengakses halaman ini 😖',
-                                404: 'Halaman yang dituju tidak ditemukan 🧐',
-                                405: 'Metode tidak valid 🧐 <br>silahkan muat ulang halaman dan coba lagi!',
+                                403: 'Anda tidak memiliki izin untuk mengakses halaman ini ??',
+                                404: 'Halaman yang dituju tidak ditemukan ??',
+                                405: 'Metode tidak valid ?? <br>silahkan muat ulang halaman dan coba lagi!',
                                 419: 'Permintaan gagal diproses. Silakan coba lagi.',
-                                429: 'Terlalu banyak permintaan akses <br>silahkan tunggu beberapa saat 🙏',
+                                429: 'Terlalu banyak permintaan akses <br>silahkan tunggu beberapa saat ??',
                             };
                             errorAlert(errorMessages[error.status] || "Terjadi kesalahan, silahkan coba memuat ulang halaman");
                         }

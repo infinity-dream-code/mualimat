@@ -228,7 +228,7 @@
 @section('script')
     <script src="{{asset('main/libs/select2/select2.js')}}"></script>
     <script src="{{asset('main/libs/datatables-bs5/datatables-bootstrap5.js')}}"></script>
-    <script src="{{asset('js/datatableCustom/Datatable-0-4.min.js')}}?v=20261103-nodup"></script>
+    <script src="{{asset('js/datatableCustom/Datatable-0-4.min.js')}}?v=20261204-totals"></script>
     <script src="{{asset('main/libs/moment/moment.js')}}"></script>
     <script src="{{asset('main/libs/bootstrap-datepicker/bootstrap-datepicker.js')}}"></script>
     <script src="{{asset('main/libs/bootstrap-daterangepicker/bootstrap-daterangepicker.js')}}"></script>
@@ -243,14 +243,15 @@
             formId: 'filterForm',
             columnUrl: '{{($columnsUrl??null)}}',
             dataUrl: '{{($datasUrl??null)}}',
+            totalsUrl: '{{ route('admin.data-tagihan.get-totals') }}',
             dataColumns: [],
             thead: true,
             tfoot: true,
             paging: true,
             searching: true,
             fixedHeader: false,
-            pageLength: 10,
-            lengthMenu: [10, 25, 50, 75, 100],
+            pageLength: 50,
+            lengthMenu: [50, 100, 250, 500],
             buttons: ['copy', 'excel', 'pdf'],
         };
 
@@ -325,7 +326,7 @@
 
             function bindSelectAllToggle(selector) {
                 const $input = $(selector);
-                // Klik "Semua" → centang semua opsi (tag Semua + semua periode)
+                // Klik "Semua" ? centang semua opsi (tag Semua + semua periode)
                 $input.on('select2:select', function (e) {
                     if (e.params.data.id === 'all') {
                         $input.find('option').prop('selected', true);
@@ -341,7 +342,7 @@
                             $input.val(null).trigger('change');
                         }
                     } else {
-                        // Lepas salah satu periode → lepas juga "Semua"
+                        // Lepas salah satu periode ? lepas juga "Semua"
                         let selected = ($input.val() || []).filter((v) => v !== 'all');
                         $input.val(selected.length ? selected : null).trigger('change');
                     }
@@ -644,11 +645,11 @@
                         } else {
                             const errorMessages = {
                                 401: 'Permintaan gagal diproses. Silakan coba lagi.',
-                                403: 'Anda tidak memiliki izin untuk mengakses halaman ini 😖',
-                                404: 'Halaman yang dituju tidak ditemukan 🧐',
-                                405: 'Metode tidak valid 🧐 <br>silahkan muat ulang halaman dan coba lagi!',
+                                403: 'Anda tidak memiliki izin untuk mengakses halaman ini ??',
+                                404: 'Halaman yang dituju tidak ditemukan ??',
+                                405: 'Metode tidak valid ?? <br>silahkan muat ulang halaman dan coba lagi!',
                                 419: 'Permintaan gagal diproses. Silakan coba lagi.',
-                                429: 'Terlalu banyak permintaan akses <br>silahkan tunggu beberapa saat 🙏',
+                                429: 'Terlalu banyak permintaan akses <br>silahkan tunggu beberapa saat ??',
                             };
                             errorAlert(errorMessages[error.status] || "Terjadi kesalahan, silahkan coba memuat ulang halaman");
                         }

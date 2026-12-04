@@ -309,6 +309,7 @@ Route::prefix("admin")
                     \App\Http\Controllers\Admin\DataTagihanController::class,
                 )->group(function () {
                     Route::get("get-data", "getData")->name("get-data");
+                    Route::get("get-totals", "getTotals")->name("get-totals");
                     Route::get("get-column", "getColumn")->name("get-column");
                     Route::get("cetak-rekap", "cetak")->name("cetak-rekap");
                     Route::get(
@@ -335,6 +336,7 @@ Route::prefix("admin")
                     RekapTagihanPerAkunController::class,
                 )->group(function () {
                     Route::get("get-data", "getData")->name("get-data");
+                    Route::get("get-totals", "getTotals")->name("get-totals");
                     Route::get("get-column", "getColumn")->name("get-column");
                     Route::get("cetak-rekap", "cetakRekapPenerimaan")->name(
                         "cetak-rekap",
@@ -360,6 +362,7 @@ Route::prefix("admin")
                     \App\Http\Controllers\Admin\DataPenerimaanController::class,
                 )->group(function () {
                     Route::get("get-data", "getData")->name("get-data");
+                    Route::get("get-totals", "getTotals")->name("get-totals");
                     Route::get("get-column", "getColumn")->name("get-column");
                     Route::get("cetak-rekap", "cetakRekapPenerimaan")->name(
                         "cetak-rekap",
@@ -389,6 +392,7 @@ Route::prefix("admin")
                     RekapPenerimaanPerAkunController::class,
                 )->group(function () {
                     Route::get("get-data", "getData")->name("get-data");
+                    Route::get("get-totals", "getTotals")->name("get-totals");
                     Route::get("get-column", "getColumn")->name("get-column");
                     Route::get("cetak-rekap", "cetakRekapPenerimaan")->name(
                         "cetak-rekap",
@@ -414,6 +418,7 @@ Route::prefix("admin")
                     \App\Http\Controllers\Admin\Rekap\RekapPenerimaanHarianController::class,
                 )->group(function () {
                     Route::get("get-data", "getData")->name("get-data");
+                    Route::get("get-totals", "getTotals")->name("get-totals");
                     Route::get("get-column", "getColumn")->name("get-column");
                     Route::get(
                         "cetak-rekap-harian",
@@ -431,6 +436,7 @@ Route::prefix("admin")
             ->controller(\App\Http\Controllers\Admin\CekPelunasanController::class)
             ->group(function () {
                 Route::get("get-data", "getData")->name("get-data");
+                Route::get("get-totals", "getTotals")->name("get-totals");
                 Route::get("get-column", "getColumn")->name("get-column");
                 Route::get("cetak-kartu-siswa", "cetakKartuSiswa")->name(
                     "cetak-kartu-siswa",
@@ -446,6 +452,7 @@ Route::prefix("admin")
             ->controller(\App\Http\Controllers\Admin\CekPelunasan\RekapCekPelunasanController::class)
             ->group(function () {
                 Route::get("get-data", "getData")->name("get-data");
+                Route::get("get-totals", "getTotals")->name("get-totals");
                 Route::get("get-column", "getColumn")->name("get-column");
                 Route::get("cetak-kartu-siswa", "cetakKartuSiswa")->name("cetak-kartu-siswa");
                 Route::resource(
@@ -459,6 +466,7 @@ Route::prefix("admin")
             ->controller(\App\Http\Controllers\Admin\PotonganTagihanController::class)
             ->group(function () {
                 Route::get("get-data", "getData")->name("get-data");
+                Route::get("get-totals", "getTotals")->name("get-totals");
                 Route::get("get-column", "getColumn")->name("get-column");
                 Route::get("cetak-kuitansi", "cetakKuitansi")->name("cetak-kuitansi");
                 Route::resource(
@@ -631,6 +639,7 @@ Route::prefix("admin")
                     RekapSaldoController::class,
                 )->group(function () {
                     Route::get("get-data", "getData")->name("get-data");
+                    Route::get("get-totals", "getTotals")->name("get-totals");
                     Route::get("get-column", "getColumn")->name("get-column");
                     Route::get(
                         "get-data-rekap",
@@ -647,6 +656,7 @@ Route::prefix("admin")
             ->controller(\App\Http\Controllers\Admin\RekapSaldoSakuController::class)
             ->group(function () {
                 Route::get("get-data", "getData")->name("get-data");
+                Route::get("get-totals", "getTotals")->name("get-totals");
                 Route::get("get-column", "getColumn")->name("get-column");
                 Route::get("get-data-rekap", "getDataRekap")->name("get-data-rekap");
                 Route::resource("", \App\Http\Controllers\Admin\RekapSaldoSakuController::class);

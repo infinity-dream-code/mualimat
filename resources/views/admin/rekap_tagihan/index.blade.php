@@ -202,7 +202,7 @@
 @section('script')
     <script src="{{asset('main/libs/select2/select2.js')}}"></script>
     <script src="{{asset('main/libs/datatables-bs5/datatables-bootstrap5.js')}}"></script>
-    <script src="{{asset('js/datatableCustom/Datatable-0-4.min.js')}}?v=20261103-nodup"></script>
+    <script src="{{asset('js/datatableCustom/Datatable-0-4.min.js')}}?v=20261204-totals"></script>
     <script src="{{asset('main/libs/moment/moment.js')}}"></script>
 
     <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
@@ -216,6 +216,7 @@
             formId: 'rekapForm',
             columnUrl: '{{($columnsUrl??null)}}',
             dataUrl: '{{($datasUrl??null)}}',
+            totalsUrl: '{{ route('admin.rekap-tagihan.get-totals') }}',
             dataColumns: [],
             thead: true,
             tfoot: true,
@@ -224,8 +225,8 @@
             fixedHeader: false,
             select: false,
             cache: true,
-            pageLength: 10,
-            lengthMenu: [10, 25, 50, 75, 100],
+            pageLength: 50,
+            lengthMenu: [50, 100, 250, 500],
             buttons: ['copy', 'excel', 'pdf'],
         };
 
@@ -556,11 +557,11 @@
 
                         const errorMessages = {
                             401: 'Permintaan gagal diproses. Silakan coba lagi.',
-                            403: 'Anda tidak memiliki izin untuk mengakses halaman ini 😖',
-                            404: 'Halaman yang dituju tidak ditemukan 🧐',
-                            405: 'Metode tidak valid 🧐 <br>Silahkan muat ulang halaman dan coba lagi!',
+                            403: 'Anda tidak memiliki izin untuk mengakses halaman ini ??',
+                            404: 'Halaman yang dituju tidak ditemukan ??',
+                            405: 'Metode tidak valid ?? <br>Silahkan muat ulang halaman dan coba lagi!',
                             419: 'Permintaan gagal diproses. Silakan coba lagi.',
-                            429: 'Terlalu banyak permintaan akses <br>Silahkan tunggu beberapa saat 🙏',
+                            429: 'Terlalu banyak permintaan akses <br>Silahkan tunggu beberapa saat ??',
                         };
 
                         errorAlert(

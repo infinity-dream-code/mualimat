@@ -152,24 +152,52 @@ class RekapPenerimaanPerAkunController extends Controller
         $query->whereRaw('TRIM(CAST(scctcust.CODE01 AS CHAR)) = ?', [$this->unitScope]);
     }
 
+    public function getTotals(Request $request)
+    {
+        $query = $this->buildRekapPenerimaanPerAkunFilteredQuery($request);
+        $totalTagihan = 0.0;
+        if ($query) {
+            $filteredBills = (clone $query)
+                ->reorder()
+                ->select("scctbill.CUSTID", "scctbill.BILLCD")
+                ->distinct();
+            $totalTagihan = (float) (DB::connection("DATA_MYSQL")
+                ->table("scctbill_detail as d")
+                ->joinSub($filteredBills, "bills", function ($join) {
+                    $join->on("d.CUSTID", "=", "bills.CUSTID")
+                        ->on("d.BILLCD", "=", "bills.BILLCD");
+                })
+                ->sum("d.BILLAM") ?? 0);
+        }
+
+        return response()->json([
+            "totals" => [
+                "tagihan" => [
+                    "location" => 6,
+                    "value" => $totalTagihan,
+                    "columnType" => "currency",
+                ],
+            ],
+        ]);
+    }
+
     public function getData(Request $request)
     {
         $draw = $request->get("draw");
-        if (
-            $request->filter["tanggal-transaksi"] != null &&
-            preg_match(
-                '/^\d{2}-\d{2}-\d{4} [-\/~] \d{2}-\d{2}-\d{4}$/',
-                $request->filter["tanggal-transaksi"],
-            )
-        ) {
+        $totalRecords = 0;
+        $totalRecordswithFilter = 0;
+        $records = [];
+        $whereAny = ["scctcust.nmcust", "scctcust.nocust"];
+        $searchValue = $request->get("search", [])["value"] ?? "";
+
+        $query = $this->buildRekapPenerimaanPerAkunFilteredQuery($request);
+        if ($query) {
             $start = $request->get("start");
             $rowperpage = $request->get("length");
 
             $columnIndex_arr = $request->get("order", []);
             $columnName_arr = $request->get("columns", []);
             $order_arr = $request->get("order", []);
-            $search_arr = $request->get("search", []);
-            $searchValue = $search_arr["value"] ?? "";
 
             $columnName = "BILLAC";
             $columnSortOrder = "DESC";
@@ -185,139 +213,6 @@ class RekapPenerimaanPerAkunController extends Controller
                     $columnSortOrder = $order_arr[0]["dir"] ?? "desc";
                 }
             }
-
-            $filters = [];
-            $filterQuery = null;
-
-            $filter = $request->input("filter");
-            if ($filter) {
-                foreach ($filter as $key => $val) {
-                    if (
-                        is_array($val) ||
-                        (strtolower($val) != "all" &&
-                            $val !== null &&
-                            $val !== "")
-                    ) {
-                        $colName = match ($key) {
-                            "dari_tanggal",
-                            "sampai_tanggal"
-                            => "scctbill.FTGLTagihan",
-                            "tanggal-transaksi" => "scctbill.PAIDDT",
-                            "tahun_akademik" => "scctbill.BTA",
-                            "post" => "scctbill.BILLNM",
-                            "unit" => "scctcust.CODE01",
-                            "kelas" => "scctcust.DESC02",
-                            "siswa" => "scctcust.nmcust",
-                            "custid" => "scctbill.CUSTID",
-                            "metode_bayar" => "scctbill.FIDBANK",
-                            default => null,
-                        };
-                        switch ($key) {
-                            case "tanggal-transaksi":
-                                if (
-                                    preg_match(
-                                        '/^\d{2}-\d{2}-\d{4} [-\/~] \d{2}-\d{2}-\d{4}$/',
-                                        $val,
-                                    )
-                                ) {
-                                    $val = preg_replace("/[-\/~]/", "-", $val);
-
-                                    [$startDate, $endDate] = explode(" - ", $val);
-                                    $startDate = \Illuminate\Support\Carbon::createFromFormat(
-                                        "d-m-Y",
-                                        $startDate,
-                                    )->startOfDay();
-                                    $endDate = Carbon::createFromFormat(
-                                        "d-m-Y",
-                                        $endDate,
-                                    )->endOfDay();
-                                    if ($startDate && $endDate) {
-                                        $colName &&
-                                        ($filters[] = [
-                                            $colName,
-                                            $startDate,
-                                            $endDate,
-                                            "whereBetween",
-                                        ]);
-                                    }
-                                }
-                                break;
-                            case "metode_bayar":
-                                if ($val === "NULL") {
-                                    $colName && ($filters[] = [$colName, "=", null]);
-                                } else if ($val === "empty") {
-                                    $colName && ($filters[] = [$colName, "=", '']);
-                                } else {
-                                    $colName && ($filters[] = [$colName, "like", "$val"]);
-                                }
-                                break;
-                            case "kelas":
-                                $val = explode("~", $val);
-                                if (count($val) == 3) {
-                                    $filters[] = ["scctcust.CODE02", "=", $val[0]];
-                                    $filters[] = ["scctcust.DESC02", "=", $val[1]];
-                                    $filters[] = ["scctcust.DESC03", "=", $val[2]];
-                                }
-                                break;
-                            case "post":
-                                $array = array_filter($val, function ($value) {
-                                    return $value !== "all";
-                                });
-                                if (count($array) > 0) {
-                                    $colName &&
-                                    ($filters[] = [$colName, "in", $array]);
-                                }
-                                break;
-                            case 'siswa':
-                                $val = is_numeric($val) ? $val : "%" . $val . "%";
-                                $colName = is_numeric($val)
-                                    ? "scctcust.nocust"
-                                    : $colName;
-                                $colName && ($filters[] = [$colName, "like", $val]);
-                                break;
-                            default:
-                                $colName && ($filters[] = [$colName, "=", $val]);
-                                break;
-                        }
-                    }
-                }
-
-                if (!empty($filters)) {
-                    $filterQuery = function ($query) use ($filters) {
-                        foreach ($filters as $filter) {
-                            switch (count($filter)) {
-                                case 3:
-                                    $filter[1] === "in"
-                                        ? $query->whereIn(
-                                        $filter[0],
-                                        $filter[2],
-                                    )
-                                        : $query->where(
-                                        $filter[0],
-                                        $filter[1],
-                                        $filter[2],
-                                    );
-                                    break;
-
-                                case 4:
-                                    $filter[3] === "whereBetween"
-                                        ? $query->whereBetween($filter[0], [
-                                        $filter[1],
-                                        $filter[2],
-                                    ])
-                                        : $query->{$filter[3]}(
-                                        $filter[0],
-                                        $filter[1],
-                                        $filter[2],
-                                    );
-                                    break;
-                            }
-                        }
-                    };
-                }
-            }
-
-            $whereAny = ["scctcust.nmcust", "scctcust.nocust"];
 
             $select = array_unique(
                 array_merge($whereAny, [
@@ -336,40 +231,6 @@ class RekapPenerimaanPerAkunController extends Controller
                 ]),
             );
 
-            $query = scctbill::leftJoin(
-                "scctcust",
-                "scctcust.CUSTID",
-                "scctbill.CUSTID",
-            )
-                ->where("scctbill.PAIDST", 1)
-                ->where("scctbill.FSTSBolehBayar", 1)
-                ->where("scctcust.STCUST", 1)
-                ->where("scctbill.PAIDDT", "!=", null)
-                ->whereAny($whereAny, "like", "%" . $searchValue . "%")
-                ->where(function ($query) use ($filterQuery) {
-                    if ($filterQuery) {
-                        $filterQuery($query);
-                    }
-                })->orderByRaw("
-                    CASE
-                        WHEN scctbill.BILLNM LIKE '%JULI%' THEN 1
-                        WHEN scctbill.BILLNM LIKE '%AGUSTUS%' THEN 2
-                        WHEN scctbill.BILLNM LIKE '%SEPTEMBER%' THEN 3
-                        WHEN scctbill.BILLNM LIKE '%OKTOBER%' THEN 4
-                        WHEN scctbill.BILLNM LIKE '%NOVEMBER%' THEN 5
-                        WHEN scctbill.BILLNM LIKE '%DESEMBER%' THEN 6
-                        WHEN scctbill.BILLNM LIKE '%JANUARI%' THEN 7
-                        WHEN scctbill.BILLNM LIKE '%FEBRUARI%' THEN 8
-                        WHEN scctbill.BILLNM LIKE '%MARET%' THEN 9
-                        WHEN scctbill.BILLNM LIKE '%APRIL%' THEN 10
-                        WHEN scctbill.BILLNM LIKE '%MEI%' THEN 11
-                        WHEN scctbill.BILLNM LIKE '%JUNI%' THEN 12
-                        ELSE 999
-                    END
-                ");
-
-            $this->applyUnitScope($query);
-
             // Total records
             $totalRecordsQuery = scctbill::query()
                 ->leftJoin("scctcust", "scctcust.CUSTID", "scctbill.CUSTID")
@@ -380,15 +241,6 @@ class RekapPenerimaanPerAkunController extends Controller
             $totalRecords = $totalRecordsQuery->count();
 
             $totalRecordswithFilter = (clone $query)->count();
-            // Total seperti query referensi: SUM(scctbill_detail.BILLAM) untuk bill lunas terfilter
-            $filteredBills = (clone $query)->select("scctbill.CUSTID", "scctbill.BILLCD")->distinct();
-            $totalTagihan = (float) (DB::connection("DATA_MYSQL")
-                ->table("scctbill_detail as d")
-                ->joinSub($filteredBills, "bills", function ($join) {
-                    $join->on("d.CUSTID", "=", "bills.CUSTID")
-                        ->on("d.BILLCD", "=", "bills.BILLCD");
-                })
-                ->sum("d.BILLAM") ?? 0);
 
             $rowperpage = $rowperpage == "poll" ? $totalRecords : $rowperpage;
             $records = (clone $query)
@@ -457,15 +309,191 @@ class RekapPenerimaanPerAkunController extends Controller
             "recordsTotal" => $totalRecords ?? 0,
             "recordsFiltered" => $totalRecordswithFilter ?? 0,
             "data" => $records ?? [],
-            "totals" => [
-                "tagihan" => [
-                    "location" => 6,
-                    "value" => $totalTagihan ?? 0,
-                    "columnType" => "currency",
-                ],
-            ],
         ];
         return response()->json($response);
+    }
+
+    private function buildRekapPenerimaanPerAkunFilteredQuery(Request $request)
+    {
+        $tanggal = $request->input("filter.tanggal-transaksi");
+        if (
+            $tanggal === null ||
+            !preg_match('/^\d{2}-\d{2}-\d{4} [-\/~] \d{2}-\d{2}-\d{4}$/', (string) $tanggal)
+        ) {
+            return null;
+        }
+
+        $search_arr = $request->get("search", []);
+        $searchValue = $search_arr["value"] ?? "";
+
+        $filters = [];
+        $filterQuery = null;
+
+        $filter = $request->input("filter");
+        if ($filter) {
+            foreach ($filter as $key => $val) {
+                if (
+                    is_array($val) ||
+                    (strtolower($val) != "all" &&
+                        $val !== null &&
+                        $val !== "")
+                ) {
+                    $colName = match ($key) {
+                        "dari_tanggal",
+                        "sampai_tanggal"
+                        => "scctbill.FTGLTagihan",
+                        "tanggal-transaksi" => "scctbill.PAIDDT",
+                        "tahun_akademik" => "scctbill.BTA",
+                        "post" => "scctbill.BILLNM",
+                        "unit" => "scctcust.CODE01",
+                        "kelas" => "scctcust.DESC02",
+                        "siswa" => "scctcust.nmcust",
+                        "custid" => "scctbill.CUSTID",
+                        "metode_bayar" => "scctbill.FIDBANK",
+                        default => null,
+                    };
+                    switch ($key) {
+                        case "tanggal-transaksi":
+                            if (
+                                preg_match(
+                                    '/^\d{2}-\d{2}-\d{4} [-\/~] \d{2}-\d{2}-\d{4}$/',
+                                    $val,
+                                )
+                            ) {
+                                $val = preg_replace("/[-\/~]/", "-", $val);
+
+                                [$startDate, $endDate] = explode(" - ", $val);
+                                $startDate = \Illuminate\Support\Carbon::createFromFormat(
+                                    "d-m-Y",
+                                    $startDate,
+                                )->startOfDay();
+                                $endDate = Carbon::createFromFormat(
+                                    "d-m-Y",
+                                    $endDate,
+                                )->endOfDay();
+                                if ($startDate && $endDate) {
+                                    $colName &&
+                                    ($filters[] = [
+                                        $colName,
+                                        $startDate,
+                                        $endDate,
+                                        "whereBetween",
+                                    ]);
+                                }
+                            }
+                            break;
+                        case "metode_bayar":
+                            if ($val === "NULL") {
+                                $colName && ($filters[] = [$colName, "=", null]);
+                            } else if ($val === "empty") {
+                                $colName && ($filters[] = [$colName, "=", '']);
+                            } else {
+                                $colName && ($filters[] = [$colName, "like", "$val"]);
+                            }
+                            break;
+                        case "kelas":
+                            $val = explode("~", $val);
+                            if (count($val) == 3) {
+                                $filters[] = ["scctcust.CODE02", "=", $val[0]];
+                                $filters[] = ["scctcust.DESC02", "=", $val[1]];
+                                $filters[] = ["scctcust.DESC03", "=", $val[2]];
+                            }
+                            break;
+                        case "post":
+                            $array = array_filter($val, function ($value) {
+                                return $value !== "all";
+                            });
+                            if (count($array) > 0) {
+                                $colName &&
+                                ($filters[] = [$colName, "in", $array]);
+                            }
+                            break;
+                        case 'siswa':
+                            $val = is_numeric($val) ? $val : "%" . $val . "%";
+                            $colName = is_numeric($val)
+                                ? "scctcust.nocust"
+                                : $colName;
+                            $colName && ($filters[] = [$colName, "like", $val]);
+                            break;
+                        default:
+                            $colName && ($filters[] = [$colName, "=", $val]);
+                            break;
+                    }
+                }
+            }
+
+            if (!empty($filters)) {
+                $filterQuery = function ($query) use ($filters) {
+                    foreach ($filters as $filter) {
+                        switch (count($filter)) {
+                            case 3:
+                                $filter[1] === "in"
+                                    ? $query->whereIn(
+                                    $filter[0],
+                                    $filter[2],
+                                )
+                                    : $query->where(
+                                    $filter[0],
+                                    $filter[1],
+                                    $filter[2],
+                                );
+                                break;
+
+                            case 4:
+                                $filter[3] === "whereBetween"
+                                    ? $query->whereBetween($filter[0], [
+                                    $filter[1],
+                                    $filter[2],
+                                ])
+                                    : $query->{$filter[3]}(
+                                    $filter[0],
+                                    $filter[1],
+                                    $filter[2],
+                                );
+                                break;
+                        }
+                    }
+                };
+            }
+        }
+
+        $whereAny = ["scctcust.nmcust", "scctcust.nocust"];
+
+        $query = scctbill::leftJoin(
+            "scctcust",
+            "scctcust.CUSTID",
+            "scctbill.CUSTID",
+        )
+            ->where("scctbill.PAIDST", 1)
+            ->where("scctbill.FSTSBolehBayar", 1)
+            ->where("scctcust.STCUST", 1)
+            ->where("scctbill.PAIDDT", "!=", null)
+            ->whereAny($whereAny, "like", "%" . $searchValue . "%")
+            ->where(function ($query) use ($filterQuery) {
+                if ($filterQuery) {
+                    $filterQuery($query);
+                }
+            })->orderByRaw("
+                    CASE
+                        WHEN scctbill.BILLNM LIKE '%JULI%' THEN 1
+                        WHEN scctbill.BILLNM LIKE '%AGUSTUS%' THEN 2
+                        WHEN scctbill.BILLNM LIKE '%SEPTEMBER%' THEN 3
+                        WHEN scctbill.BILLNM LIKE '%OKTOBER%' THEN 4
+                        WHEN scctbill.BILLNM LIKE '%NOVEMBER%' THEN 5
+                        WHEN scctbill.BILLNM LIKE '%DESEMBER%' THEN 6
+                        WHEN scctbill.BILLNM LIKE '%JANUARI%' THEN 7
+                        WHEN scctbill.BILLNM LIKE '%FEBRUARI%' THEN 8
+                        WHEN scctbill.BILLNM LIKE '%MARET%' THEN 9
+                        WHEN scctbill.BILLNM LIKE '%APRIL%' THEN 10
+                        WHEN scctbill.BILLNM LIKE '%MEI%' THEN 11
+                        WHEN scctbill.BILLNM LIKE '%JUNI%' THEN 12
+                        ELSE 999
+                    END
+                ");
+
+        $this->applyUnitScope($query);
+
+        return $query;
     }
 
     public function getRekapDataPenerimaan(Request $request)

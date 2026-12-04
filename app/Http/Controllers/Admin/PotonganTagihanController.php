@@ -184,6 +184,32 @@ class PotonganTagihanController extends Controller
         ];
     }
 
+    public function getTotals(Request $request)
+    {
+        $base = $this->potonganFilteredQuery($request);
+
+        $billSub = (clone $base)
+            ->groupBy("scctbill.AA")
+            ->selectRaw("MAX(scctbill.BILLAM) as billam");
+        $totalBillam = (float) (DB::query()->fromSub($billSub, "b")->sum("billam") ?? 0);
+        $totalCut = (float) ((clone $base)->sum("scctbill_cut.BILL_CUT") ?? 0);
+
+        return response()->json([
+            "totals" => [
+                "BILLAM" => [
+                    "location" => 10,
+                    "value" => $totalBillam,
+                    "columnType" => "currency",
+                ],
+                "TOTAL_BILL_CUT" => [
+                    "location" => 11,
+                    "value" => $totalCut,
+                    "columnType" => "currency",
+                ],
+            ],
+        ]);
+    }
+
     public function getData(Request $request)
     {
         $draw = $request->get("draw");
@@ -210,6 +236,128 @@ class PotonganTagihanController extends Controller
                 $columnSortOrder = $order_arr[0]["dir"] ?? "desc";
             }
         }
+
+        $whereAny = ["scctcust.nmcust", "scctcust.nocust", "scctbill_cut.REASON"];
+
+        $totalRecords = ScctbillCut::where("IS_SHOW", 1)->distinct('AA')->count('AA');
+
+        $totalRecordswithFilter = (clone $this->potonganFilteredQuery($request))
+            ->distinct('scctbill_cut.AA')
+            ->count('scctbill_cut.AA');
+
+        $rowperpage = $rowperpage == "poll" ? $totalRecordswithFilter : (int) $rowperpage;
+
+        $orderedAAs = (clone $this->potonganFilteredQuery($request))
+            ->select('scctbill_cut.AA')
+            ->groupBy('scctbill_cut.AA')
+            ->orderBy('scctcust.nmcust', 'asc')
+            ->orderByRaw("
+                CASE
+                    WHEN scctbill.BILLNM LIKE '%JULI%' THEN 1
+                    WHEN scctbill.BILLNM LIKE '%AGUSTUS%' THEN 2
+                    WHEN scctbill.BILLNM LIKE '%SEPTEMBER%' THEN 3
+                    WHEN scctbill.BILLNM LIKE '%OKTOBER%' THEN 4
+                    WHEN scctbill.BILLNM LIKE '%NOVEMBER%' THEN 5
+                    WHEN scctbill.BILLNM LIKE '%DESEMBER%' THEN 6
+                    WHEN scctbill.BILLNM LIKE '%JANUARI%' THEN 7
+                    WHEN scctbill.BILLNM LIKE '%FEBRUARI%' THEN 8
+                    WHEN scctbill.BILLNM LIKE '%MARET%' THEN 9
+                    WHEN scctbill.BILLNM LIKE '%APRIL%' THEN 10
+                    WHEN scctbill.BILLNM LIKE '%MEI%' THEN 11
+                    WHEN scctbill.BILLNM LIKE '%JUNI%' THEN 12
+                    ELSE 999
+                END
+            ")
+            ->orderBy($columnName, $columnSortOrder)
+            ->skip($start)
+            ->take($rowperpage)
+            ->pluck('AA')
+            ->toArray();
+
+        $records = collect();
+
+        if (!empty($orderedAAs)) {
+            $select = array_unique(
+                array_merge($whereAny, [
+                    "scctbill.AA",
+                    "scctbill.BILLNM",
+                    "scctbill.BILLAM",
+                    "scctbill.PAIDST",
+                    "scctcust.STCUST",
+                    "scctbill.PAIDDT",
+                    "scctbill.BTA",
+                    "scctbill.FUrutan",
+                    "scctbill.FIDBANK",
+                    "scctbill.CUSTID",
+                    "scctcust.CODE02",
+                    "scctcust.DESC02",
+                    "scctcust.DESC03",
+                ]),
+            );
+
+            $rows = ScctbillCut::join("scctbill", "scctbill_cut.AA", "=", "scctbill.AA")
+                ->join("scctcust", "scctcust.CUSTID", "=", "scctbill.CUSTID")
+                ->whereIn("scctbill_cut.AA", $orderedAAs)
+                ->where("scctbill_cut.IS_SHOW", 1)
+                ->select($select)
+                ->addSelect(DB::raw("COALESCE(SUM(scctbill_cut.BILL_CUT), 0) as TOTAL_BILL_CUT"))
+                ->groupBy('scctbill.AA')
+                ->get()
+                ->keyBy('AA');
+
+            $records = collect($orderedAAs)
+                ->map(fn($aa) => $rows->get($aa))
+                ->filter()
+                ->values();
+        }
+
+        $records = $records->map(function ($item) {
+            $item->NOVA = match (strtolower($item->CODE02)) {
+                "mts" => scctcust::showVAMTS($item->nocust),
+                "ma" => scctcust::showVAMA($item->nocust),
+                default => "",
+            };
+
+            $billCutQuery = ScctbillCut::select(['ID', 'CUT_DATE', 'BILL_CUT', 'REASON', 'IS_SHOW'])
+                ->where('AA', $item->AA)
+                ->where('IS_SHOW', 1)
+                ->orderBy('CUT_DATE', 'ASC')
+                ->get();
+
+            $item->BILL_CUT_LISTS_RAW = $billCutQuery;
+
+            $cutLists = $billCutQuery
+                ->map(function ($row) {
+                    $date = '';
+                    if ($row->CUT_DATE) {
+                        $date = \Carbon\Carbon::parse($row->CUT_DATE)
+                            ->translatedFormat('d F Y');
+                    }
+
+                    $bill = 'Rp ' . number_format($row->BILL_CUT, 0, ',', '.');
+
+                    return "{$date} | {$bill} | {$row->REASON}";
+                });
+
+            $item->BILL_CUT_LISTS = $cutLists;
+
+            $item->item_id = $item['AA'];
+            return $item;
+        });
+
+        $response = [
+            "draw" => intval($draw),
+            "recordsTotal" => $totalRecords ?? 0,
+            "recordsFiltered" => $totalRecordswithFilter ?? 0,
+            "data" => $records->values(),
+        ];
+        return response()->json($response);
+    }
+
+    private function potonganFilteredQuery(Request $request)
+    {
+        $search_arr = $request->get("search", []);
+        $searchValue = $search_arr["value"] ?? "";
 
         $filters = [];
         $filterQuery = null;
@@ -351,143 +499,28 @@ class PotonganTagihanController extends Controller
 
         $whereAny = ["scctcust.nmcust", "scctcust.nocust", "scctbill_cut.REASON"];
 
-        $unitScope = $this->unitScope;
-        $baseQuery = function () use ($whereAny, $searchValue, $filterQuery, $unitScope) {
-            $query = ScctbillCut::query()
-                ->join("scctbill", "scctbill_cut.AA", "=", "scctbill.AA")
-                ->join("scctcust", "scctcust.CUSTID", "=", "scctbill.CUSTID")
-                ->where("scctbill.PAIDST", 1)
-                ->where("scctbill.FSTSBolehBayar", 1)
-                ->where("scctbill_cut.IS_SHOW", 1)
-                ->when(!blank($searchValue), function ($query) use ($whereAny, $searchValue) {
-                    $query->where(function ($q) use ($whereAny, $searchValue) {
-                        $sanitizeSearch = str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $searchValue);
-                        foreach ($whereAny as $column) {
-                            $q->orWhere($column, 'like', '%' . $sanitizeSearch . '%');
-                        }
-                    });
-                })
-                ->where(function ($query) use ($filterQuery) {
-                    if ($filterQuery) {
-                        $filterQuery($query);
+        $query = ScctbillCut::query()
+            ->join("scctbill", "scctbill_cut.AA", "=", "scctbill.AA")
+            ->join("scctcust", "scctcust.CUSTID", "=", "scctbill.CUSTID")
+            ->where("scctbill.PAIDST", 1)
+            ->where("scctbill.FSTSBolehBayar", 1)
+            ->where("scctbill_cut.IS_SHOW", 1)
+            ->when(!blank($searchValue), function ($query) use ($whereAny, $searchValue) {
+                $query->where(function ($q) use ($whereAny, $searchValue) {
+                    $sanitizeSearch = str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $searchValue);
+                    foreach ($whereAny as $column) {
+                        $q->orWhere($column, 'like', '%' . $sanitizeSearch . '%');
                     }
                 });
-            UnitScope::apply($query, $unitScope);
+            })
+            ->where(function ($query) use ($filterQuery) {
+                if ($filterQuery) {
+                    $filterQuery($query);
+                }
+            });
+        UnitScope::apply($query, $this->unitScope);
 
-            return $query;
-        };
-
-        $totalRecords = ScctbillCut::where("IS_SHOW", 1)->distinct('AA')->count('AA');
-
-        $totalRecordswithFilter = $baseQuery()->distinct('scctbill_cut.AA')->count('scctbill_cut.AA');
-
-        $rowperpage = $rowperpage == "poll" ? $totalRecordswithFilter : (int) $rowperpage;
-
-        $orderedAAs = $baseQuery()
-            ->select('scctbill_cut.AA')
-            ->groupBy('scctbill_cut.AA')
-            ->orderBy('scctcust.nmcust', 'asc')
-            ->orderByRaw("
-                CASE
-                    WHEN scctbill.BILLNM LIKE '%JULI%' THEN 1
-                    WHEN scctbill.BILLNM LIKE '%AGUSTUS%' THEN 2
-                    WHEN scctbill.BILLNM LIKE '%SEPTEMBER%' THEN 3
-                    WHEN scctbill.BILLNM LIKE '%OKTOBER%' THEN 4
-                    WHEN scctbill.BILLNM LIKE '%NOVEMBER%' THEN 5
-                    WHEN scctbill.BILLNM LIKE '%DESEMBER%' THEN 6
-                    WHEN scctbill.BILLNM LIKE '%JANUARI%' THEN 7
-                    WHEN scctbill.BILLNM LIKE '%FEBRUARI%' THEN 8
-                    WHEN scctbill.BILLNM LIKE '%MARET%' THEN 9
-                    WHEN scctbill.BILLNM LIKE '%APRIL%' THEN 10
-                    WHEN scctbill.BILLNM LIKE '%MEI%' THEN 11
-                    WHEN scctbill.BILLNM LIKE '%JUNI%' THEN 12
-                    ELSE 999
-                END
-            ")
-            ->orderBy($columnName, $columnSortOrder)
-            ->skip($start)
-            ->take($rowperpage)
-            ->pluck('AA')
-            ->toArray();
-
-        $records = collect();
-
-        if (!empty($orderedAAs)) {
-            $select = array_unique(
-                array_merge($whereAny, [
-                    "scctbill.AA",
-                    "scctbill.BILLNM",
-                    "scctbill.BILLAM",
-                    "scctbill.PAIDST",
-                    "scctcust.STCUST",
-                    "scctbill.PAIDDT",
-                    "scctbill.BTA",
-                    "scctbill.FUrutan",
-                    "scctbill.FIDBANK",
-                    "scctbill.CUSTID",
-                    "scctcust.CODE02",
-                    "scctcust.DESC02",
-                    "scctcust.DESC03",
-                ]),
-            );
-
-            $rows = ScctbillCut::join("scctbill", "scctbill_cut.AA", "=", "scctbill.AA")
-                ->join("scctcust", "scctcust.CUSTID", "=", "scctbill.CUSTID")
-                ->whereIn("scctbill_cut.AA", $orderedAAs)
-                ->where("scctbill_cut.IS_SHOW", 1)
-                ->select($select)
-                ->addSelect(DB::raw("COALESCE(SUM(scctbill_cut.BILL_CUT), 0) as TOTAL_BILL_CUT"))
-                ->groupBy('scctbill.AA')
-                ->get()
-                ->keyBy('AA');
-
-            $records = collect($orderedAAs)
-                ->map(fn($aa) => $rows->get($aa))
-                ->filter()
-                ->values();
-        }
-
-        $records = $records->map(function ($item) {
-            $item->NOVA = match (strtolower($item->CODE02)) {
-                "mts" => scctcust::showVAMTS($item->nocust),
-                "ma" => scctcust::showVAMA($item->nocust),
-                default => "",
-            };
-
-            $billCutQuery = ScctbillCut::select(['ID', 'CUT_DATE', 'BILL_CUT', 'REASON', 'IS_SHOW'])
-                ->where('AA', $item->AA)
-                ->where('IS_SHOW', 1)
-                ->orderBy('CUT_DATE', 'ASC')
-                ->get();
-
-            $item->BILL_CUT_LISTS_RAW = $billCutQuery;
-
-            $cutLists = $billCutQuery
-                ->map(function ($row) {
-                    $date = '';
-                    if ($row->CUT_DATE) {
-                        $date = \Carbon\Carbon::parse($row->CUT_DATE)
-                            ->translatedFormat('d F Y');
-                    }
-
-                    $bill = 'Rp ' . number_format($row->BILL_CUT, 0, ',', '.');
-
-                    return "{$date} | {$bill} | {$row->REASON}";
-                });
-
-            $item->BILL_CUT_LISTS = $cutLists;
-
-            $item->item_id = $item['AA'];
-            return $item;
-        });
-
-        $response = [
-            "draw" => intval($draw),
-            "recordsTotal" => $totalRecords ?? 0,
-            "recordsFiltered" => $totalRecordswithFilter ?? 0,
-            "data" => $records->values(),
-        ];
-        return response()->json($response);
+        return $query;
     }
 
     public function store(Request $request)

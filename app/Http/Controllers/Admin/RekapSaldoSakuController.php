@@ -226,126 +226,7 @@ class RekapSaldoSakuController extends Controller
                 $columnName = $columnMap[$columnName];
             }
 
-            $periode = $request->filter["periode"] ?? null;
-            $periodeStart = null;
-            $periodeEnd = null;
-
-            if ($periode && preg_match('/^\d{6}$/', $periode)) {
-                $periodeCarbon = Carbon::createFromFormat("Ym", $periode);
-                $periodeStart = $periodeCarbon->copy()->startOfMonth();
-                $periodeEnd = $periodeCarbon->copy()->endOfMonth();
-            }
-
-            Log::info('periodeStart: ' . ($periodeStart ? $periodeStart->toDateTimeString() : 'null'));
-            Log::info('periodeEnd: ' . ($periodeEnd ? $periodeEnd->toDateTimeString() : 'null'));
-
-            $filters = [];
-            $filterQuery = null;
-
-            $filter = $request->input("filter");
-            if ($filter) {
-                foreach ($filter as $key => $val) {
-                    if (
-                        is_array($val) ||
-                        (strtolower($val) != "all" &&
-                            $val !== null &&
-                            $val !== "")
-                    ) {
-                        $colName = match ($key) {
-                            "unit" => "scctcust.CODE01",
-                            "kelas" => "scctcust.DESC02",
-                            "siswa" => "scctcust.NMCUST",
-                            default => null,
-                        };
-                        if ($key == "kelas") {
-                            $val = explode("~", $val);
-                            if (count($val) == 3) {
-                                $filters[] = ["scctcust.CODE02", "=", $val[0]];
-                                $filters[] = ["scctcust.DESC02", "=", $val[1]];
-                                $filters[] = ["scctcust.DESC03", "=", $val[2]];
-                            }
-                        } elseif ($key == "siswa") {
-                            $val = is_numeric($val) ? $val : "%" . $val . "%";
-                            $colName = is_numeric($val)
-                                ? "scctcust.NOCUST"
-                                : $colName;
-                            $colName && ($filters[] = [$colName, "like", $val]);
-                        } else {
-                            $colName && ($filters[] = [$colName, "=", $val]);
-                        }
-                    }
-                }
-
-                if (!empty($filters)) {
-                    $filterQuery = function ($query) use ($filters) {
-                        foreach ($filters as $filter) {
-                            switch (count($filter)) {
-                                case 3:
-                                    $filter[1] === "in"
-                                        ? $query->whereIn($filter[0], $filter[2])
-                                        : $query->where($filter[0], $filter[1], $filter[2]);
-                                    break;
-                            }
-                        }
-                    };
-                }
-            }
-
-            $whereAny = ["scctcust.NMCUST", "scctcust.NOCUST"];
-
-            $tranSub = DB::table("sccttran")
-                ->select("CUSTID")
-                ->where("REFFBANK", "24");
-
-            if ($periodeStart && $periodeEnd) {
-                $tranSub->selectRaw(
-                    "SUM(CASE WHEN TRXDATE < ? THEN KREDIT - DEBET ELSE 0 END) as opening_balance",
-                    [$periodeStart]
-                )->selectRaw(
-                    "SUM(CASE WHEN TRXDATE BETWEEN ? AND ? THEN KREDIT - DEBET ELSE 0 END) as current_net",
-                    [$periodeStart, $periodeEnd]
-                );
-            } else {
-                $tranSub->selectRaw("0 as opening_balance")
-                    ->selectRaw("SUM(KREDIT - DEBET) as current_net");
-            }
-
-            $tranSub->groupBy("CUSTID");
-
-            $query = DB::table("scctcust")
-                ->joinSub($tranSub, "tran", function ($join) {
-                    $join->on("scctcust.CUSTID", "=", "tran.CUSTID");
-                })
-                ->where("scctcust.STCUST", 1)
-                ->where(function ($query) use ($filterQuery) {
-                    if ($filterQuery) {
-                        $filterQuery($query);
-                    }
-                })
-                ->select([
-                    "scctcust.CUSTID",
-                    "scctcust.NOCUST",
-                    "scctcust.NMCUST",
-                    "scctcust.CODE01",
-                    "scctcust.CODE02",
-                    "scctcust.DESC02",
-                    "scctcust.DESC03",
-                    "scctcust.STCUST",
-                ])
-                ->selectRaw("COALESCE(tran.opening_balance, 0) as opening_balance")
-                ->selectRaw("COALESCE(tran.current_net, 0) as current_net")
-                ->selectRaw("COALESCE(tran.opening_balance, 0) + COALESCE(tran.current_net, 0) as closing_balance");
-
-            UnitScope::apply($query, $this->unitScope);
-
-            if (!blank($searchValue)) {
-                $query->where(function ($q) use ($whereAny, $searchValue) {
-                    $sanitizeSearch = str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $searchValue);
-                    foreach ($whereAny as $column) {
-                        $q->orWhere($column, 'like', '%' . $sanitizeSearch . '%');
-                    }
-                });
-            }
+            $query = $this->buildRekapSaldoSakuFilteredQuery($request);
 
             $totalRecordsQuery = DB::table("scctcust")->where("STCUST", 1);
             UnitScope::apply($totalRecordsQuery, $this->unitScope);
@@ -400,5 +281,162 @@ class RekapSaldoSakuController extends Controller
                 "error" => $e->getMessage()
             ], 500);
         }
+    }
+
+    public function getTotals(Request $request)
+    {
+        $sub = $this->buildRekapSaldoSakuFilteredQuery($request);
+        $row = DB::query()
+            ->fromSub($sub, "sub")
+            ->selectRaw(
+                "SUM(sub.opening_balance) as opening_balance, SUM(sub.current_net) as current_net, SUM(sub.closing_balance) as closing_balance",
+            )
+            ->first();
+
+        return response()->json([
+            "totals" => [
+                "opening_balance" => [
+                    "location" => 5,
+                    "value" => (float) ($row->opening_balance ?? 0),
+                    "columnType" => "currency",
+                ],
+                "current_net" => [
+                    "location" => 6,
+                    "value" => (float) ($row->current_net ?? 0),
+                    "columnType" => "currency",
+                ],
+                "closing_balance" => [
+                    "location" => 7,
+                    "value" => (float) ($row->closing_balance ?? 0),
+                    "columnType" => "currency",
+                ],
+            ],
+        ]);
+    }
+
+    private function buildRekapSaldoSakuFilteredQuery(Request $request)
+    {
+        $search_arr = $request->get("search", []);
+        $searchValue = $search_arr["value"] ?? "";
+
+        $periode = $request->filter["periode"] ?? null;
+        $periodeStart = null;
+        $periodeEnd = null;
+
+        if ($periode && preg_match('/^\d{6}$/', $periode)) {
+            $periodeCarbon = Carbon::createFromFormat("Ym", $periode);
+            $periodeStart = $periodeCarbon->copy()->startOfMonth();
+            $periodeEnd = $periodeCarbon->copy()->endOfMonth();
+        }
+
+        $filters = [];
+        $filterQuery = null;
+
+        $filter = $request->input("filter");
+        if ($filter) {
+            foreach ($filter as $key => $val) {
+                if (
+                    is_array($val) ||
+                    (strtolower($val) != "all" &&
+                        $val !== null &&
+                        $val !== "")
+                ) {
+                    $colName = match ($key) {
+                        "unit" => "scctcust.CODE01",
+                        "kelas" => "scctcust.DESC02",
+                        "siswa" => "scctcust.NMCUST",
+                        default => null,
+                    };
+                    if ($key == "kelas") {
+                        $val = explode("~", $val);
+                        if (count($val) == 3) {
+                            $filters[] = ["scctcust.CODE02", "=", $val[0]];
+                            $filters[] = ["scctcust.DESC02", "=", $val[1]];
+                            $filters[] = ["scctcust.DESC03", "=", $val[2]];
+                        }
+                    } elseif ($key == "siswa") {
+                        $val = is_numeric($val) ? $val : "%" . $val . "%";
+                        $colName = is_numeric($val)
+                            ? "scctcust.NOCUST"
+                            : $colName;
+                        $colName && ($filters[] = [$colName, "like", $val]);
+                    } else {
+                        $colName && ($filters[] = [$colName, "=", $val]);
+                    }
+                }
+            }
+
+            if (!empty($filters)) {
+                $filterQuery = function ($query) use ($filters) {
+                    foreach ($filters as $filter) {
+                        switch (count($filter)) {
+                            case 3:
+                                $filter[1] === "in"
+                                    ? $query->whereIn($filter[0], $filter[2])
+                                    : $query->where($filter[0], $filter[1], $filter[2]);
+                                break;
+                        }
+                    }
+                };
+            }
+        }
+
+        $whereAny = ["scctcust.NMCUST", "scctcust.NOCUST"];
+
+        $tranSub = DB::table("sccttran")
+            ->select("CUSTID")
+            ->where("REFFBANK", "24");
+
+        if ($periodeStart && $periodeEnd) {
+            $tranSub->selectRaw(
+                "SUM(CASE WHEN TRXDATE < ? THEN KREDIT - DEBET ELSE 0 END) as opening_balance",
+                [$periodeStart]
+            )->selectRaw(
+                "SUM(CASE WHEN TRXDATE BETWEEN ? AND ? THEN KREDIT - DEBET ELSE 0 END) as current_net",
+                [$periodeStart, $periodeEnd]
+            );
+        } else {
+            $tranSub->selectRaw("0 as opening_balance")
+                ->selectRaw("SUM(KREDIT - DEBET) as current_net");
+        }
+
+        $tranSub->groupBy("CUSTID");
+
+        $query = DB::table("scctcust")
+            ->joinSub($tranSub, "tran", function ($join) {
+                $join->on("scctcust.CUSTID", "=", "tran.CUSTID");
+            })
+            ->where("scctcust.STCUST", 1)
+            ->where(function ($query) use ($filterQuery) {
+                if ($filterQuery) {
+                    $filterQuery($query);
+                }
+            })
+            ->select([
+                "scctcust.CUSTID",
+                "scctcust.NOCUST",
+                "scctcust.NMCUST",
+                "scctcust.CODE01",
+                "scctcust.CODE02",
+                "scctcust.DESC02",
+                "scctcust.DESC03",
+                "scctcust.STCUST",
+            ])
+            ->selectRaw("COALESCE(tran.opening_balance, 0) as opening_balance")
+            ->selectRaw("COALESCE(tran.current_net, 0) as current_net")
+            ->selectRaw("COALESCE(tran.opening_balance, 0) + COALESCE(tran.current_net, 0) as closing_balance");
+
+        UnitScope::apply($query, $this->unitScope);
+
+        if (!blank($searchValue)) {
+            $query->where(function ($q) use ($whereAny, $searchValue) {
+                $sanitizeSearch = str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $searchValue);
+                foreach ($whereAny as $column) {
+                    $q->orWhere($column, 'like', '%' . $sanitizeSearch . '%');
+                }
+            });
+        }
+
+        return $query;
     }
 }

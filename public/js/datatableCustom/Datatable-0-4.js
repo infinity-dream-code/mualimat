@@ -780,12 +780,65 @@ async function fetchLanguageFile() {
     }
 }
 
+function renderDtTotalsFooter(api, totals) {
+    const $footer = $(api.table().footer());
+    $footer.empty();
+    if (!totals) {
+        return;
+    }
+    let totalRow = $('<tr class="total-row"></tr>');
+    totalRow.append('<th colspan="2" class="fw-bolder">TOTAL</th>');
+    api.columns().every(function (colIdx) {
+        if (colIdx >= 2) {
+            let cellVal = '';
+            let value = Object.values(totals).find(v => (v.location ?? 1) == colIdx);
+            if (value) {
+                let colVal = value.value ?? 0;
+                let columnType = value.columnType ?? null;
+                if (columnType === 'currency') {
+                    colVal = new Intl.NumberFormat('id-ID', {
+                        style: "currency",
+                        currency: "IDR",
+                        minimumFractionDigits: 0,
+                        maximumFractionDigits: 0
+                    }).format(colVal);
+                }
+                cellVal = colVal;
+            }
+            totalRow.append(`<th class="text-end fw-bolder">${cellVal}</th>`);
+        }
+    });
+    $footer.append(totalRow);
+}
+
+function collectDtFormParams(formId) {
+    if (!formId) {
+        return {};
+    }
+    return $(`#${formId}`).serializeArray().reduce((acc, {name, value}) => {
+        if (acc[name]) {
+            if (!Array.isArray(acc[name])) {
+                acc[name] = [acc[name]];
+            }
+            if (Array.isArray(value)) {
+                acc[name] = acc[name].concat(value);
+            } else {
+                acc[name].push(value);
+            }
+        } else {
+            acc[name] = value;
+        }
+        return acc;
+    }, {});
+}
+
 async function dataTableCreate(options) {
     let idTable = $(`#${options.tableId}`);
     let searchPanel = [];
     let buttonsConfig = Array.isArray(options.buttons) && options.buttons.length > 0 ? options.buttons : false;
     const buttonDom = `${(buttonsConfig ? '<"row pb-3"<"dt-action-buttons d-flex justify-content-center justify-content-md-end px-5 px-md-3"B>">' : '')}`;
     const dom = `${buttonDom}<"row"<"col-sm-12 col-md-6"l><"col-sm-12 col-md-6 d-flex justify-content-center justify-content-md-end"f>><"row dt-row"<"table-responsive"t>r><"row"<"col-sm-12 col-md-6 text-wrap"i><"col-sm-12 col-md-6"p>>`;
+    let totalsXhr = null;
 
     let languageData = localStorage.getItem(languageKey);
 
@@ -860,25 +913,7 @@ async function dataTableCreate(options) {
             type: "GET",
             data: function (d) {
                 if (options.formId) {
-                    let transformedData = options.formId ? $(`#${options.formId}`).serializeArray().reduce((acc, {
-                        name,
-                        value
-                    }) => {
-                        if (acc[name]) {
-                            if (!Array.isArray(acc[name])) {
-                                acc[name] = [acc[name]];
-                            }
-                            if (Array.isArray(value)) {
-                                acc[name] = acc[name].concat(value);
-                            } else {
-                                acc[name].push(value);
-                            }
-                        } else {
-                            acc[name] = value;
-                        }
-                        return acc;
-                    }, {}) : {};
-                    return $.extend({}, d, transformedData);
+                    return $.extend({}, d, collectDtFormParams(options.formId));
                 }
             }, error: function (xhr, error, code) {
                 const descriptions = {
@@ -1022,40 +1057,54 @@ async function dataTableCreate(options) {
         },
         footerCallback: function (row, data, start, end, display) {
             let api = this.api();
-            let json = this.api().ajax.json();
-            const $footer = $(api.table().footer());
-            $footer.empty();
-            if (!json || !json.totals) {
+            // totalsUrl: footer diisi request terpisah (jangan pakai totals di get-data)
+            if (options.totalsUrl) {
                 return;
             }
-            let totalRow = $('<tr class="total-row"></tr>');
-            totalRow.append('<th colspan="2" class="fw-bolder">TOTAL</th>');
-            api.columns().every(function (colIdx) {
-                if (colIdx >= 2) {
-                    let cellVal = '';
-                    let value = Object.values(json.totals).find(v => (v.location ?? 1) == colIdx);
-                    if (value) {
-                        let colVal = value.value ?? 0;
-                        let columnType = value.columnType ?? null;
-                        if (columnType === 'currency') {
-                            colVal = new Intl.NumberFormat('id-ID', {
-                                style: "currency",
-                                currency: "IDR",
-                                minimumFractionDigits: 0,
-                                maximumFractionDigits: 0
-                            }).format(colVal);
-                        }
-                        cellVal = colVal;
-                    }
-                    totalRow.append(`<th class="text-end fw-bolder">${cellVal}</th>`);
-                }
-            });
-            $footer.append(totalRow);
+            let json = api.ajax.json();
+            if (!json || !json.totals) {
+                $(api.table().footer()).empty();
+                return;
+            }
+            renderDtTotalsFooter(api, json.totals);
         },
         error: function (xhr, error, code) {
             errorAlert('Data tidak dapat dimuat')
         }
-    })
+    });
+
+    if (options.totalsUrl) {
+        idTable.on('xhr.dt', function (e, settings, json) {
+            if (!json || settings.nTable.id !== options.tableId) {
+                return;
+            }
+            if (totalsXhr && totalsXhr.readyState !== 4) {
+                totalsXhr.abort();
+            }
+            const api = idTable.DataTable();
+            const payload = collectDtFormParams(options.formId);
+            const searchVal = api.search ? api.search() : '';
+            if (searchVal) {
+                payload['search[value]'] = searchVal;
+            }
+            totalsXhr = $.ajax({
+                url: options.totalsUrl,
+                type: 'GET',
+                data: payload,
+                success: function (res) {
+                    if (res && res.totals) {
+                        renderDtTotalsFooter(api, res.totals);
+                    }
+                },
+                error: function (xhr) {
+                    if (xhr.statusText === 'abort') {
+                        return;
+                    }
+                    // gagal total tidak mengganggu data tabel
+                }
+            });
+        });
+    }
 }
 
 function dataReload(id = null) {

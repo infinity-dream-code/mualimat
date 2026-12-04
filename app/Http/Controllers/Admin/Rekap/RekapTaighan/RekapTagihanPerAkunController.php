@@ -118,6 +118,22 @@ class RekapTagihanPerAkunController extends Controller
         ];
     }
 
+    public function getTotals(Request $request)
+    {
+        $query = $this->buildRekapTagihanPerAkunFilteredQuery($request);
+        $totalTagihan = (float) ($query->sum("scctbill.BILLAM") ?? 0);
+
+        return response()->json([
+            "totals" => [
+                "tagihan" => [
+                    "location" => 6,
+                    "value" => $totalTagihan,
+                    "columnType" => "currency",
+                ],
+            ],
+        ]);
+    }
+
     public function getData(Request $request)
     {
         $draw = $request->get("draw");
@@ -144,6 +160,99 @@ class RekapTagihanPerAkunController extends Controller
                 $columnSortOrder = $order_arr[0]["dir"] ?? "desc";
             }
         }
+
+        $whereAny = ["scctcust.nmcust", "scctcust.nocust"];
+
+        $select = array_unique(
+            array_merge($whereAny, [
+                "scctbill.AA",
+                "scctbill.BILLNM",
+                "scctbill.BILLAM",
+                "scctbill.PAIDST",
+                "scctbill.FTGLTagihan",
+                "scctbill.BTA",
+                "scctbill.CUSTID",
+                "scctbill.FIDBANK",
+                "scctcust.CODE02",
+                "scctcust.DESC02",
+            ]),
+        );
+        $select[] = DB::raw("COALESCE(scctbill.FUrutan, 0) as FUrutan");
+
+        try {
+            $query = $this->buildRekapTagihanPerAkunFilteredQuery($request);
+
+            // Total records
+            $totalRecords = scctbill::select("count(*) as allcount")
+                ->where("PAIDST", 0)
+                ->where("scctbill.FSTSBolehBayar", 1)
+                ->count();
+
+            $totalRecordswithFilter = (clone $query)->count();
+
+            $rowperpage = $rowperpage == "poll" ? $totalRecords : $rowperpage;
+
+            // Urut berdasarkan nama customer, lalu urutan tagihan (FUrutan) ascending
+            $records = (clone $query)
+                ->reorder()
+                ->orderBy('scctcust.nmcust', 'asc')
+                ->orderBy('scctbill.FUrutan', 'asc')
+                ->select($select)
+                ->where(function ($query) use ($whereAny, $searchValue) {
+                    foreach ($whereAny as $col) {
+                        $query->orWhere($col, "like", "%" . $searchValue . "%");
+                    }
+                })
+                ->skip($start)
+                ->take($rowperpage)
+                ->get();
+
+            $records = $records->map(function ($item, $index) use ($request) {
+                $item->NOVA = match (strtolower($item->CODE02)) {
+                    "mts" => scctcust::showVAMTS($item->nocust),
+                    "ma" => scctcust::showVAMA($item->nocust),
+                    default => "",
+                };
+
+                $item->item_id = $item["AA"];
+
+                return $item;
+            });
+
+            $records->toArray();
+
+            $response = [
+                "draw" => intval($draw),
+                "recordsTotal" => $totalRecords ?? 0,
+                "recordsFiltered" => $totalRecordswithFilter ?? 0,
+                "data" => $records ?? [],
+            ];
+            return response()->json($response);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error("RekapTagihan getData error: " . $e->getMessage(), [
+                "file" => $e->getFile(),
+                "line" => $e->getLine(),
+            ]);
+
+            return response()->json(
+                [
+                    "draw" => intval($draw),
+                    "recordsTotal" => 0,
+                    "recordsFiltered" => 0,
+                    "data" => [],
+                    "message" => "Gagal memuat data rekap tagihan",
+                    "error" => $e->getMessage(),
+                    "error_file" => $e->getFile() . ":" . $e->getLine(),
+                ],
+                500,
+            );
+        }
+    }
+
+    private function buildRekapTagihanPerAkunFilteredQuery(Request $request)
+    {
+        $search_arr = $request->get("search", []);
+        $searchValue = $search_arr["value"] ?? "";
 
         $filters = [];
         $filterQuery = null;
@@ -224,110 +333,27 @@ class RekapTagihanPerAkunController extends Controller
 
         $whereAny = ["scctcust.nmcust", "scctcust.nocust"];
 
-        // DB::raw() dipisah dari array_unique() karena array_unique mencoba
-        // meng-cast tiap elemen ke string, dan objek Expression tidak bisa di-cast.
-        $select = array_unique(
-            array_merge($whereAny, [
-                "scctbill.AA",
-                "scctbill.BILLNM",
-                "scctbill.BILLAM",
-                "scctbill.PAIDST",
-                "scctbill.FTGLTagihan",
-                "scctbill.BTA",
-                "scctbill.CUSTID",
-                "scctbill.FIDBANK",
-                "scctcust.CODE02",
-                "scctcust.DESC02",
-            ]),
-        );
-        $select[] = DB::raw("COALESCE(scctbill.FUrutan, 0) as FUrutan");
-
-        try {
-            $query = scctbill::leftJoin(
-                "scctcust",
-                "scctcust.CUSTID",
-                "scctbill.CUSTID",
-            )
-                ->where("scctbill.PAIDST", 0)
-                ->where("scctbill.FSTSBolehBayar", 1)
-                ->where("scctcust.STCUST", 1)
-                ->where(function ($query) use ($whereAny, $searchValue) {
-                    foreach ($whereAny as $col) {
-                        $query->orWhere($col, "like", "%" . $searchValue . "%");
-                    }
-                })
-                ->where(function ($query) use ($filterQuery) {
-                    if ($filterQuery) {
-                        $filterQuery($query);
-                    }
-                });
-            UnitScope::apply($query, $this->unitScope);
-
-            // Total records
-            $totalRecords = scctbill::select("count(*) as allcount")
-                ->where("PAIDST", 0)
-                ->where("scctbill.FSTSBolehBayar", 1)
-                ->count();
-
-            $totalRecordswithFilter = (clone $query)->count();
-
-            $rowperpage = $rowperpage == "poll" ? $totalRecords : $rowperpage;
-
-            // Urut berdasarkan nama customer, lalu urutan tagihan (FUrutan) ascending
-            $records = (clone $query)
-                ->reorder()
-                ->orderBy('scctcust.nmcust', 'asc')
-                ->orderBy('scctbill.FUrutan', 'asc')
-                ->select($select)
-                ->where(function ($query) use ($whereAny, $searchValue) {
-                    foreach ($whereAny as $col) {
-                        $query->orWhere($col, "like", "%" . $searchValue . "%");
-                    }
-                })
-                ->skip($start)
-                ->take($rowperpage)
-                ->get();
-
-            $records = $records->map(function ($item, $index) use ($request) {
-                $item->NOVA = match (strtolower($item->CODE02)) {
-                    "mts" => scctcust::showVAMTS($item->nocust),
-                    "ma" => scctcust::showVAMA($item->nocust),
-                    default => "",
-                };
-
-                $item->item_id = $item["AA"];
-
-                return $item;
+        $query = scctbill::leftJoin(
+            "scctcust",
+            "scctcust.CUSTID",
+            "scctbill.CUSTID",
+        )
+            ->where("scctbill.PAIDST", 0)
+            ->where("scctbill.FSTSBolehBayar", 1)
+            ->where("scctcust.STCUST", 1)
+            ->where(function ($query) use ($whereAny, $searchValue) {
+                foreach ($whereAny as $col) {
+                    $query->orWhere($col, "like", "%" . $searchValue . "%");
+                }
+            })
+            ->where(function ($query) use ($filterQuery) {
+                if ($filterQuery) {
+                    $filterQuery($query);
+                }
             });
+        UnitScope::apply($query, $this->unitScope);
 
-            $records->toArray();
-
-            $response = [
-                "draw" => intval($draw),
-                "recordsTotal" => $totalRecords ?? 0,
-                "recordsFiltered" => $totalRecordswithFilter ?? 0,
-                "data" => $records ?? [],
-            ];
-            return response()->json($response);
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::error("RekapTagihan getData error: " . $e->getMessage(), [
-                "file" => $e->getFile(),
-                "line" => $e->getLine(),
-            ]);
-
-            return response()->json(
-                [
-                    "draw" => intval($draw),
-                    "recordsTotal" => 0,
-                    "recordsFiltered" => 0,
-                    "data" => [],
-                    "message" => "Gagal memuat data rekap tagihan",
-                    "error" => $e->getMessage(),
-                    "error_file" => $e->getFile() . ":" . $e->getLine(),
-                ],
-                500,
-            );
-        }
+        return $query;
     }
 
     public function getRekapDataTagihan(Request $request)
