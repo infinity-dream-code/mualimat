@@ -259,7 +259,7 @@
             paging: true,
             searching: true,
             fixedHeader: false,
-            pageLength: 10, maxRecords: 500,
+            pageLength: 10, maxTotalsRecords: 500,
             lengthMenu: [10, 25, 50, 75, 100],
             buttons: ['copy', 'excel', 'pdf'],
             select: 'multi',

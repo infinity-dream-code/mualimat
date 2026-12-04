@@ -780,13 +780,35 @@ async function fetchLanguageFile() {
     }
 }
 
-function renderDtTotalsFooter(api, totals) {
-    const $footer = $(api.table().footer());
+function ensureDtFooter(api, tableId) {
+    let footer = api.table().footer();
+    if (!footer) {
+        const table = document.getElementById(tableId);
+        if (!table) {
+            return null;
+        }
+        let tfoot = table.querySelector('tfoot');
+        if (!tfoot) {
+            tfoot = document.createElement('tfoot');
+            tfoot.classList.add('table-light');
+            table.appendChild(tfoot);
+        }
+        footer = tfoot;
+    }
+    return footer;
+}
+
+function renderDtTotalsFooter(api, totals, tableId) {
+    const footer = ensureDtFooter(api, tableId);
+    if (!footer) {
+        return;
+    }
+    const $footer = $(footer);
     $footer.empty();
     if (!totals) {
         return;
     }
-    let totalRow = $('<tr class="total-row"></tr>');
+    let totalRow = $('<tr class="total-row table-light"></tr>');
     totalRow.append('<th colspan="2" class="fw-bolder">TOTAL</th>');
     api.columns().every(function (colIdx) {
         if (colIdx >= 2) {
@@ -809,6 +831,75 @@ function renderDtTotalsFooter(api, totals) {
         }
     });
     $footer.append(totalRow);
+}
+
+function loadDtTotals(api, options, totalsXhrRef) {
+    if (!options.totalsUrl) {
+        return totalsXhrRef;
+    }
+    if (totalsXhrRef && totalsXhrRef.readyState !== 4) {
+        totalsXhrRef.abort();
+    }
+
+    // Total hanya jika hasil filter <= maxTotalsRecords (default 500)
+    const maxTotals = Number(options.maxTotalsRecords) > 0
+        ? Number(options.maxTotalsRecords)
+        : 500;
+    let filteredCount = 0;
+    try {
+        const json = api.ajax.json();
+        filteredCount = Number(json && json.recordsFiltered) || 0;
+    } catch (e) {
+        filteredCount = 0;
+    }
+
+    const footer = ensureDtFooter(api, options.tableId);
+    if (filteredCount <= 0) {
+        if (footer) {
+            $(footer).empty();
+        }
+        return null;
+    }
+    if (filteredCount > maxTotals) {
+        if (footer) {
+            $(footer).html(
+                `<tr class="total-row table-light"><th colspan="2" class="fw-bolder text-muted">TOTAL tersedia jika hasil filter ≤ ${maxTotals} data</th></tr>`
+            );
+        }
+        return null;
+    }
+
+    const payload = collectDtFormParams(options.formId);
+    try {
+        const searchVal = api.search ? api.search() : '';
+        if (searchVal) {
+            payload['search[value]'] = searchVal;
+        }
+    } catch (e) { /* ignore */ }
+
+    if (footer) {
+        $(footer).html('<tr class="total-row table-light"><th colspan="2" class="fw-bolder text-muted">Memuat total...</th></tr>');
+    }
+
+    return $.ajax({
+        url: options.totalsUrl,
+        type: 'GET',
+        data: payload,
+        success: function (res) {
+            if (res && res.totals) {
+                renderDtTotalsFooter(api, res.totals, options.tableId);
+            }
+        },
+        error: function (xhr) {
+            if (xhr.statusText === 'abort') {
+                return;
+            }
+            const footerEl = ensureDtFooter(api, options.tableId);
+            if (footerEl) {
+                $(footerEl).html('<tr class="total-row table-light"><th colspan="2" class="fw-bolder text-danger">Total gagal dimuat</th></tr>');
+            }
+        }
+    });
 }
 
 function collectDtFormParams(formId) {
@@ -912,31 +1003,9 @@ async function dataTableCreate(options) {
             url: options.dataUrl,
             type: "GET",
             data: function (d) {
-                const maxRecords = Number(options.maxRecords) || 0;
-                if (maxRecords > 0) {
-                    const pageLen = Number(d.length) || Number(options.pageLength) || 10;
-                    if (d.start >= maxRecords) {
-                        d.start = Math.max(0, maxRecords - pageLen);
-                    }
-                    if (d.start + pageLen > maxRecords) {
-                        d.length = Math.max(0, maxRecords - d.start);
-                    }
-                }
                 if (options.formId) {
                     return $.extend({}, d, collectDtFormParams(options.formId));
                 }
-            },
-            dataSrc: function (json) {
-                const maxRecords = Number(options.maxRecords) || 0;
-                if (maxRecords > 0 && json) {
-                    if (typeof json.recordsFiltered === 'number' && json.recordsFiltered > maxRecords) {
-                        json.recordsFiltered = maxRecords;
-                    }
-                    if (typeof json.recordsTotal === 'number' && json.recordsTotal > maxRecords) {
-                        json.recordsTotal = maxRecords;
-                    }
-                }
-                return json && json.data ? json.data : [];
             },
             error: function (xhr, error, code) {
                 const descriptions = {
@@ -1028,6 +1097,10 @@ async function dataTableCreate(options) {
                     resetButton.prop('disabled', false);
                 }
             }
+
+            if (options.totalsUrl) {
+                totalsXhr = loadDtTotals(api, options, totalsXhr);
+            }
         },
         initComplete: function (data) {
             //// for fixed header only
@@ -1080,54 +1153,24 @@ async function dataTableCreate(options) {
         },
         footerCallback: function (row, data, start, end, display) {
             let api = this.api();
-            // totalsUrl: footer diisi request terpisah (jangan pakai totals di get-data)
+            // totalsUrl: footer diisi request terpisah di drawCallback
             if (options.totalsUrl) {
                 return;
             }
             let json = api.ajax.json();
             if (!json || !json.totals) {
-                $(api.table().footer()).empty();
+                const footer = ensureDtFooter(api, options.tableId);
+                if (footer) {
+                    $(footer).empty();
+                }
                 return;
             }
-            renderDtTotalsFooter(api, json.totals);
+            renderDtTotalsFooter(api, json.totals, options.tableId);
         },
         error: function (xhr, error, code) {
             errorAlert('Data tidak dapat dimuat')
         }
     });
-
-    if (options.totalsUrl) {
-        idTable.on('xhr.dt', function (e, settings, json) {
-            if (!json || settings.nTable.id !== options.tableId) {
-                return;
-            }
-            if (totalsXhr && totalsXhr.readyState !== 4) {
-                totalsXhr.abort();
-            }
-            const api = idTable.DataTable();
-            const payload = collectDtFormParams(options.formId);
-            const searchVal = api.search ? api.search() : '';
-            if (searchVal) {
-                payload['search[value]'] = searchVal;
-            }
-            totalsXhr = $.ajax({
-                url: options.totalsUrl,
-                type: 'GET',
-                data: payload,
-                success: function (res) {
-                    if (res && res.totals) {
-                        renderDtTotalsFooter(api, res.totals);
-                    }
-                },
-                error: function (xhr) {
-                    if (xhr.statusText === 'abort') {
-                        return;
-                    }
-                    // gagal total tidak mengganggu data tabel
-                }
-            });
-        });
-    }
 }
 
 function dataReload(id = null) {

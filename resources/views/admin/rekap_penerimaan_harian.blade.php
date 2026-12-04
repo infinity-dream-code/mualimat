@@ -223,7 +223,7 @@
 @section('script')
     <script src="{{asset('main/libs/select2/select2.js')}}"></script>
     <script src="{{asset('main/libs/datatables-bs5/datatables-bootstrap5.js')}}"></script>
-    <script src="{{asset('js/datatableCustom/Datatable-0-4.min.js')}}?v=20261204-max500"></script>
+    <script src="{{asset('js/datatableCustom/Datatable-0-4.min.js')}}?v=20261204-totalfix"></script>
     <script src="{{asset('main/libs/moment/moment.js')}}"></script>
     <script src="{{asset('main/libs/bootstrap-datepicker/bootstrap-datepicker.js')}}"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.12/pdfmake.min.js"
@@ -250,7 +250,7 @@
             searching: true,
             fixedHeader: false,
             cache: true,
-            pageLength: 10, maxRecords: 500,
+            pageLength: 10, maxTotalsRecords: 500,
             lengthMenu: [10, 25, 50, 75, 100],
         };
 
