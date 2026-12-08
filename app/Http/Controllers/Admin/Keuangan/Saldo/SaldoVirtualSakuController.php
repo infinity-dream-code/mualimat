@@ -114,9 +114,9 @@ class SaldoVirtualSakuController extends Controller
             if ($data['siswa']) {
                 $unit = $data['siswa']->CODE01 ?? $data['siswa']->CODE02 ?? null;
                 if ($data['siswa']->NOCUST && $data['siswa']->NOCUST != '-') {
-                    $NOVA = scctcust::showVA($data['siswa']->NOCUST, $unit);
+                    $NOVA = scctcust::showVASaku($data['siswa']->NOCUST);
                 } else {
-                    $NOVA = scctcust::showVA($data['siswa']->NUM2ND, $unit);
+                    $NOVA = scctcust::showVASaku($data['siswa']->NUM2ND);
                 }
                 $data['siswa']->NOVA = $NOVA;
 
@@ -306,11 +306,9 @@ class SaldoVirtualSakuController extends Controller
                 $item->item_id = $item->CUSTID;
                 $item->print = true;
                 if ($item->NOCUST && $item->NOCUST != '-') {
-                    $unit = $item->CODE01 ?? $item->CODE02 ?? null;
-                    $NOVA = scctcust::showVA($item->NOCUST, $unit);
+                    $NOVA = scctcust::showVASaku($item->NOCUST);
                 } else {
-                    $unit = $item->CODE01 ?? $item->CODE02 ?? null;
-                    $NOVA = scctcust::showVA($item->NUM2ND, $unit);
+                    $NOVA = scctcust::showVASaku($item->NUM2ND);
                 }
                 $item->NOVA = $NOVA;
                 unset($item->CUSTID);

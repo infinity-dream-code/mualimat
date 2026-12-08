@@ -532,11 +532,11 @@
                     } else {
                         const errorMessages = {
                             401: 'Permintaan gagal diproses. Silakan coba lagi.',
-                            403: 'Anda tidak memiliki izin untuk mengakses halaman ini 😖',
-                            404: 'Halaman yang dituju tidak ditemukan 🧐',
-                            405: 'Metode tidak valid 🧐 <br>silahkan muat ulang halaman dan coba lagi!',
+                            403: 'Anda tidak memiliki izin untuk mengakses halaman ini ??',
+                            404: 'Halaman yang dituju tidak ditemukan ??',
+                            405: 'Metode tidak valid ?? <br>silahkan muat ulang halaman dan coba lagi!',
                             419: 'Permintaan gagal diproses. Silakan coba lagi.',
-                            429: 'Terlalu banyak permintaan akses <br>silahkan tunggu beberapa saat 🙏',
+                            429: 'Terlalu banyak permintaan akses <br>silahkan tunggu beberapa saat ??',
                         };
                         errorAlert(errorMessages[error.status] || "Terjadi kesalahan, silahkan coba memuat ulang halaman");
                     }
@@ -687,11 +687,9 @@
                 const digits = code.replace(/\D/g, '');
                 let prefix = String(APP_NOVA).substring(0, 6);
                 if (digits === '63' || code === 'ma') {
-                    prefix = '751063';
+                    prefix = '797763';
                 } else if (digits === '23' || code === 'mts') {
                     prefix = '751023';
-                } else if (digits.length === 2) {
-                    prefix = '7510' + digits;
                 }
                 return prefix + String(nis).padStart(10, '0');
             };

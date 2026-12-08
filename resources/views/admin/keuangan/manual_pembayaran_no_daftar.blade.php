@@ -712,11 +712,9 @@
                 const digits = code.replace(/\D/g, '');
                 let prefix = String(APP_NOVA).substring(0, 6);
                 if (digits === '63' || code === 'ma') {
-                    prefix = '751063';
+                    prefix = '797763';
                 } else if (digits === '23' || code === 'mts') {
                     prefix = '751023';
-                } else if (digits.length === 2) {
-                    prefix = '7510' + digits;
                 }
                 return prefix + String(nis).padStart(10, '0');
             };
