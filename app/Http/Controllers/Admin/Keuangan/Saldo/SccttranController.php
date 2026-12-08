@@ -185,10 +185,11 @@ class SccttranController extends Controller
             ->take($rowperpage)
             ->get()
             ->map(function ($item, $index) {
+                $unit = $item->CODE01 ?? $item->CODE02 ?? null;
                 if ($item->NOCUST && $item->NOCUST != '-') {
-                    $NOVA = scctcust::showVA($item->NOCUST);
+                    $NOVA = scctcust::showVA($item->NOCUST, $unit);
                 } else {
-                    $NOVA = scctcust::showVA($item->NUM2ND);
+                    $NOVA = scctcust::showVA($item->NUM2ND, $unit);
                 }
                 $item->NOVA = $NOVA;
 //                unset($item->id);

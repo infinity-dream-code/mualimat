@@ -189,10 +189,11 @@ class SaldoVirtualAccountController extends Controller
             $data['siswa'] = scctcust::find($id);
 
             if ($data['siswa']) {
+                $unit = $data['siswa']->CODE01 ?? $data['siswa']->CODE02 ?? null;
                 if ($data['siswa']->NOCUST && $data['siswa']->NOCUST != '-') {
-                    $NOVA = scctcust::showVA($data['siswa']->NOCUST);
+                    $NOVA = scctcust::showVA($data['siswa']->NOCUST, $unit);
                 } else {
-                    $NOVA = scctcust::showVA($data['siswa']->NUM2ND);
+                    $NOVA = scctcust::showVA($data['siswa']->NUM2ND, $unit);
                 }
                 $data['siswa']->NOVA = $NOVA;
 
@@ -394,10 +395,11 @@ class SaldoVirtualAccountController extends Controller
             ->map(function ($item) {
                 $item->item_id = $item->CUSTID;
                 $item->print = true;
+                $unit = $item->CODE01 ?? $item->CODE02 ?? null;
                 if ($item->NOCUST && $item->NOCUST != '-') {
-                    $NOVA = scctcust::showVA($item->NOCUST);
+                    $NOVA = scctcust::showVA($item->NOCUST, $unit);
                 } else {
-                    $NOVA = scctcust::showVA($item->NUM2ND);
+                    $NOVA = scctcust::showVA($item->NUM2ND, $unit);
                 }
                 $item->NOVA = $NOVA;
                 unset($item->CUSTID);

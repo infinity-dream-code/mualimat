@@ -167,10 +167,11 @@ class ManualPembayaranController extends Controller
                     $kelas = trim(($item->DESC02 ?? '') . ' ' . ($item->DESC03 ?? ''));
                     $item->kelas_label = $kelas !== '' ? $kelas : '-';
                     $nis = $item->NOCUST;
+                    $unit = $item->CODE01 ?? $item->CODE02 ?? null;
                     if ($nis && $nis !== '-') {
-                        $item->NOVA = scctcust::showVA($nis);
+                        $item->NOVA = scctcust::showVA($nis, $unit);
                     } elseif ($item->NUM2ND && $item->NUM2ND !== '-') {
-                        $item->NOVA = scctcust::showVA($item->NUM2ND);
+                        $item->NOVA = scctcust::showVA($item->NUM2ND, $unit);
                     } else {
                         $item->NOVA = '-';
                     }
@@ -717,7 +718,7 @@ class ManualPembayaranController extends Controller
             return response()->json([
                 'message' => 'Nomor VA berhasil diperbarui',
                 'nocust' => $nocust,
-                'nova' => scctcust::showVA($nocust),
+                'nova' => scctcust::showVA($nocust, $siswa->CODE01 ?? $siswa->CODE02 ?? null),
             ], 200);
         } catch (\Throwable $e) {
             return response()->json(['message' => 'Gagal memperbarui nomor VA', 'error' => $e->getMessage()], 422);

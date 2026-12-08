@@ -263,6 +263,7 @@ class DataSiswaController extends Controller
             "scctcust.nocust",
             "scctcust.NUM2ND",
             "scctcust.nmcust",
+            "scctcust.CODE01",
             "scctcust.CODE02",
             "scctcust.DESC02",
             "scctcust.DESC03",
@@ -311,7 +312,7 @@ class DataSiswaController extends Controller
                 $row["nocust"] = $this->dash($item->nocust);
                 $row["nis"] = $this->dash($item->nocust);
                 $row["va_spp"] = ($nis !== '' && $nis !== '-')
-                    ? scctcust::showVASpp($nis)
+                    ? scctcust::showVASpp($nis, $item->CODE01 ?? $item->CODE02 ?? null)
                     : '-';
                 $row["va_saku"] = ($nis !== '' && $nis !== '-')
                     ? scctcust::showVASaku($nis)

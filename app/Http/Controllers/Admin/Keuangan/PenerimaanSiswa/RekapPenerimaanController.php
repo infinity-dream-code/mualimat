@@ -490,7 +490,9 @@ class RekapPenerimaanController extends Controller
                     $item->item_id = $item['AA'];
                     $item->CUSTID = $item['CUSTID'];
                     $item->METODE_BAYAR = $metodeBayarMap[$item->FIDBANK] ?? ($item->FIDBANK ?? '-');
-                    $item->NOVA = ($item->NOCUST && $item->NOCUST != '-') ? scctcust::showVA($item->NOCUST) : null;
+                    $item->NOVA = ($item->NOCUST && $item->NOCUST != '-')
+                        ? scctcust::showVA($item->NOCUST, $item->CODE01 ?? $item->CODE02 ?? null)
+                        : null;
                     if (!$item->NOCUST || $item->NOCUST == '-') $item->NOCUST = null;
                     if (!$item->NUM2ND || $item->NUM2ND == '-') $item->NUM2ND = null;
                     return $item;

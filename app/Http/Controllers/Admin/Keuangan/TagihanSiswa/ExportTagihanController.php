@@ -197,7 +197,9 @@ class ExportTagihanController extends Controller
             ->map(function ($item, $index) {
                 $item->item_id = $item['AA'];
                 $item->CUSTID = $item['CUSTID'];
-                $item->NOVA = ($item->NOCUST && $item->NOCUST != '-') ? scctcust::showVA($item->NOCUST) : null;
+                $item->NOVA = ($item->NOCUST && $item->NOCUST != '-')
+                    ? scctcust::showVA($item->NOCUST, $item->CODE01 ?? $item->CODE02 ?? null)
+                    : null;
                 if (!$item->NOCUST || $item->NOCUST == '-') $item->NOCUST = null;
                 if (!$item->NUM2ND || $item->NUM2ND == '-') $item->NUM2ND = null;
                 $item->print = true;

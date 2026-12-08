@@ -152,10 +152,11 @@ class CekPelunasanController extends Controller
                 return response()->json(['message' => 'Tagihan Tidak Ditemukan'], 422);
             }
 
+            $unit = $siswa->CODE01 ?? $siswa->CODE02 ?? null;
             $nova = ($siswa->NOCUST && $siswa->NOCUST !== '-')
-                ? scctcust::showVA($siswa->NOCUST)
+                ? scctcust::showVA($siswa->NOCUST, $unit)
                 : (($siswa->NUM2ND && $siswa->NUM2ND !== '-')
-                    ? scctcust::showVA($siswa->NUM2ND)
+                    ? scctcust::showVA($siswa->NUM2ND, $unit)
                     : null);
 
             $pdf = Pdf::loadView('cetak.kartu-siswa', [

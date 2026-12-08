@@ -737,7 +737,9 @@ class DataTagihanController extends Controller
                     'CUSTID' => $get('CUSTID'),
                     'NOCUST' => ($nocust && $nocust !== '-') ? $nocust : null,
                     'NUM2ND' => ($num2nd && $num2nd !== '-') ? $num2nd : null,
-                    'NOVA' => ($nocust && $nocust !== '-') ? scctcust::showVA($nocust) : null,
+                    'NOVA' => ($nocust && $nocust !== '-')
+                        ? scctcust::showVA($nocust, $get('CODE01') ?? $get('CODE02'))
+                        : null,
                     'NMCUST' => $get('NMCUST'),
                     'CODE02' => $get('CODE02'),
                     'DESC02' => $get('DESC02'),

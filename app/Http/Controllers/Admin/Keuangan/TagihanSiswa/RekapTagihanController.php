@@ -575,7 +575,9 @@ class RekapTagihanController extends Controller
         $records->map(function ($item, $index) {
             $item->item_id = Crypt::encrypt($item['AA']);
             $item->CUSTID = Crypt::encrypt($item['CUSTID']);
-            $item->NOVA = ($item->NOCUST && $item->NOCUST != '-') ? scctcust::showVA($item->NOCUST) : null;
+            $item->NOVA = ($item->NOCUST && $item->NOCUST != '-')
+                ? scctcust::showVA($item->NOCUST, $item->CODE01 ?? $item->CODE02 ?? null)
+                : null;
             // Pastikan kolom urutan selalu tersedia untuk DataTable dan PDF.
             $urut = blank($item->FUrutan) ? ($index + 1) : $item->FUrutan;
             $item->FUrutan = (string) $urut;
@@ -627,7 +629,7 @@ class RekapTagihanController extends Controller
                 return response()->json(['message' => 'Tagihan Tidak Ditemukan'], 422);
             }
             $nova = ($siswa->NOCUST && $siswa->NOCUST != '-')
-                ? scctcust::showVA($siswa->NOCUST)
+                ? scctcust::showVA($siswa->NOCUST, $siswa->CODE01 ?? $siswa->CODE02 ?? null)
                 : null;
             $pdf = Pdf::loadView('cetak.kartu-siswa', [
                 'tagihans' => $tagihans,

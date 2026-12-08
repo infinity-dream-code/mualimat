@@ -16,6 +16,30 @@ class scctcust extends Model
 
     public $incrementing = false;
 
+    /**
+     * Prefix VA SPP dari CODE01 (mst_sekolah): MTs=23 → 751023, MA=63 → 751063.
+     */
+    public static function vaSppPrefix(mixed $code01OrUnit = null): string
+    {
+        $raw = strtolower(trim((string) $code01OrUnit));
+        $digits = preg_replace('/\D/', '', $raw) ?? '';
+
+        if ($digits === '63' || $raw === 'ma') {
+            return '751063';
+        }
+
+        if ($digits === '23' || $raw === 'mts') {
+            return '751023';
+        }
+
+        // CODE01 2 digit lain: 7510 + CODE01
+        if (strlen($digits) === 2) {
+            return '7510' . $digits;
+        }
+
+        return '751023';
+    }
+
     public static function showVAMTS($nis): string
     {
         return self::formatVA('751023', $nis);
@@ -23,12 +47,12 @@ class scctcust extends Model
 
     public static function showVAMA($nis): string
     {
-        return self::formatVA('797763', $nis);
+        return self::formatVA('751063', $nis);
     }
 
-    public static function showVASpp($nis): string
+    public static function showVASpp($nis, mixed $code01OrUnit = null): string
     {
-        return self::showVAMTS($nis);
+        return self::formatVA(self::vaSppPrefix($code01OrUnit), $nis);
     }
 
     public static function showVASaku($nis): string
@@ -36,9 +60,9 @@ class scctcust extends Model
         return self::formatVA('751024', $nis);
     }
 
-    public static function showVA($nis): string
+    public static function showVA($nis, mixed $code01OrUnit = null): string
     {
-        return self::showVAMTS($nis);
+        return self::showVASpp($nis, $code01OrUnit);
     }
 
     public static function formatVA(string $prefix, mixed $nis): string
