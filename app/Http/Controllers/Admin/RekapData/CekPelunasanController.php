@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin\RekapData;
 
 use App\Http\Controllers\Controller;
 use App\Models\mst_kelas;
+use App\Support\UnitScope;
 use App\Models\mst_tagihan;
 use App\Models\mst_thn_aka;
 use App\Models\scctbill;
@@ -20,6 +21,7 @@ class CekPelunasanController extends Controller
     private string $columnsUrl;
     private string $detailDatasUrl;
     private string $mainTitle;
+    private ?string $unitScope = null;
 
     public function __construct()
     {
@@ -28,6 +30,10 @@ class CekPelunasanController extends Controller
         $this->datasUrl = route('admin.rekap-data.cek-pelunasan.get-data');
         $this->detailDatasUrl = '';
         $this->columnsUrl = route('admin.rekap-data.cek-pelunasan.get-column');
+        $this->middleware(function ($request, $next) {
+            $this->unitScope = UnitScope::current();
+            return $next($request);
+        });
     }
 
     public function index()
@@ -42,7 +48,9 @@ class CekPelunasanController extends Controller
             ->distinct()
             ->orderBy('thn_aka', 'desc')
             ->get();
-        $data['kelas'] = mst_kelas::get();
+        $data['kelas'] = UnitScope::kelasOptions($this->unitScope);
+        $data['unit'] = UnitScope::sekolahOptions($this->unitScope);
+        $data['unitScope'] = $this->unitScope;
         $data['tagihan'] = mst_tagihan::orderBy('urut', 'asc')->get();
 
         return view('admin.rekap_data.cek_pelunasan.index_new', $data);
@@ -71,7 +79,9 @@ class CekPelunasanController extends Controller
         }
 
         $custid = $request->input('custid');
-        $siswa = scctcust::where('CUSTID', $custid)->first();
+        $siswaQuery = scctcust::query()->where('CUSTID', $custid);
+        UnitScope::apply($siswaQuery, $this->unitScope, 'CODE01');
+        $siswa = $siswaQuery->first();
         if (!$siswa) {
             return response()->json(['message' => 'Siswa tidak ditemukan'], 422);
         }
@@ -257,10 +267,15 @@ class CekPelunasanController extends Controller
                 }
             });
 
-        $totalRecords = Cache::remember('total_penerimaan_count', 600, function () {
-            return scctbill::select('count(*) as allcount')
+        UnitScope::apply($query, $this->unitScope);
+
+        $totalRecords = Cache::remember('total_penerimaan_count_' . md5((string) $this->unitScope), 600, function () {
+            $totalQuery = scctbill::query()
+                ->leftJoin('scctcust', 'scctcust.CUSTID', 'scctbill.CUSTID')
                 ->where('scctbill.FSTSBolehBayar', 1)
-                ->count();
+                ->where('scctcust.STCUST', 1);
+            UnitScope::apply($totalQuery, $this->unitScope);
+            return $totalQuery->count();
         });
 
         $totalRecordswithFilter = (clone $query)->count();

@@ -68,6 +68,14 @@ class CyberKey extends Model implements AuthenticatableContract
         return $fid !== '' ? $fid : null;
     }
 
+    /**
+     * Alias unit — banyak controller lama memakai Auth::user()->sekolah.
+     */
+    public function getSekolahAttribute(): ?string
+    {
+        return $this->unit;
+    }
+
     /** Normalisasi kel: cashless | kantin | admfak | other */
     public function getKelGroupAttribute(): string
     {

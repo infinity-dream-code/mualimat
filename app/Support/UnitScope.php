@@ -60,7 +60,11 @@ class UnitScope
         $query->whereRaw('TRIM(CAST(' . $column . ' AS CHAR)) = ?', [$unitScope]);
     }
 
-    /** Blade snippet: auto-select + disable other unit options */
+    /**
+     * Blade: kunci filter unit/sekolah ke login.
+     * - auto-select unit login
+     * - hapus opsi "Semua" / unit lain
+     */
     public static function bladeLockScript(?string $unitScope = null): string
     {
         $unitScope ??= self::current();
@@ -74,15 +78,21 @@ class UnitScope
             <script>
             document.addEventListener('DOMContentLoaded', function () {
                 const unitScope = {$json};
-                const \$unitSelect = \$("[name='filter[unit]']");
-                if (\$unitSelect.length && unitScope) {
-                    \$unitSelect.val(unitScope).trigger('change');
-                    \$unitSelect.find('option').each(function () {
-                        if (\$(this).val() !== unitScope && \$(this).val() !== 'all') {
-                            \$(this).prop('disabled', true);
+                const selectors = ["[name='filter[unit]']", "[name='filter[sekolah]']"];
+                selectors.forEach(function (sel) {
+                    const \$el = \$(sel);
+                    if (!\$el.length || !unitScope) return;
+                    \$el.find('option').each(function () {
+                        const v = String(\$(this).val() ?? '');
+                        if (v !== unitScope) {
+                            \$(this).remove();
                         }
                     });
-                }
+                    if (\$el.find('option[value=\"' + unitScope + '\"]').length === 0) {
+                        \$el.append(new Option(unitScope, unitScope, true, true));
+                    }
+                    \$el.val(unitScope).prop('disabled', false).trigger('change');
+                });
             });
             </script>
             HTML;

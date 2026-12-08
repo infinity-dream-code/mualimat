@@ -559,9 +559,7 @@
             if ($unitSelect.length && unitScope) {
                 $unitSelect.val(unitScope).trigger('change');
                 $unitSelect.find('option').each(function () {
-                    if ($(this).val() !== unitScope && $(this).val() !== 'all') {
-                        $(this).prop('disabled', true);
-                    }
+                    if (String($(this).val()) !== String(unitScope)) { $(this).remove(); }
                 });
             }
             @endif

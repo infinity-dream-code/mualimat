@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\mst_kelas;
 use App\Models\mst_sekolah;
+use App\Support\UnitScope;
 use App\Models\mst_tagihan;
 use App\Models\mst_thn_aka;
 use App\Models\scctbill;
@@ -16,12 +17,18 @@ use Illuminate\Support\Facades\DB;
 
 class DataTagihanController extends Controller
 {
+    private ?string $unitScope = null;
+
     public function __construct()
     {
         $this->title = "Data Tagihan Siswa";
         $this->datasUrl = route("admin.data-tagihan.get-data");
         $this->detailDatasUrl = "";
         $this->columnsUrl = route("admin.data-tagihan.get-column");
+        $this->middleware(function ($request, $next) {
+            $this->unitScope = UnitScope::current();
+            return $next($request);
+        });
     }
 
     public function getColumn()
@@ -150,8 +157,9 @@ class DataTagihanController extends Controller
             ->where("thn_aka", "!=", null)
             ->orderBy("thn_aka", "desc")
             ->get();
-        $data["kelas"] = mst_kelas::get();
-        $data["unit"] = mst_sekolah::get();
+        $data["kelas"] = UnitScope::kelasOptions($this->unitScope);
+        $data["unit"] = UnitScope::sekolahOptions($this->unitScope);
+        $data["unitScope"] = $this->unitScope;
         $data["periode"] = scctbill::select("BILLAC")
             ->whereNotNull("BILLAC")
             ->where("BILLAC", "!=", "")
@@ -719,9 +727,12 @@ class DataTagihanController extends Controller
             ]),
         );
 
-        $totalRecords = scctbill::where("scctbill.PAIDST", 0)
-            ->where("scctbill.FSTSBolehBayar", 1)
-            ->count();
+        $totalRecordsQuery = scctbill::query()
+            ->leftJoin("scctcust", "scctcust.CUSTID", "scctbill.CUSTID")
+            ->where("scctbill.PAIDST", 0)
+            ->where("scctbill.FSTSBolehBayar", 1);
+        UnitScope::apply($totalRecordsQuery, $this->unitScope);
+        $totalRecords = $totalRecordsQuery->count();
 
         $totalRecordswithFilter = (clone $query)->count();
 
@@ -772,6 +783,7 @@ class DataTagihanController extends Controller
                         "tanggal-pembuatan" => "scctbill.FTGLTagihan",
                         "tahun_akademik" => "scctbill.BTA",
                         "post" => "scctbill.BILLNM",
+                        "unit" => "scctcust.CODE01",
                         "kelas" => "scctcust.DESC02",
                         "siswa" => "scctcust.nmcust",
                         "custid" => "scctbill.CUSTID",
@@ -907,6 +919,8 @@ class DataTagihanController extends Controller
                         ELSE 999
                     END
                 ");
+
+        UnitScope::apply($query, $this->unitScope);
 
         return $query;
     }

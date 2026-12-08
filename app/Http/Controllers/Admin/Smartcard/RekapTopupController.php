@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin\Smartcard;
 
 use App\Http\Controllers\Controller;
 use App\Support\SmartcardExcelExport;
+use App\Support\UnitScope;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -419,13 +420,7 @@ class RekapTopupController extends Controller
     private function fetchKelasOptions(): array
     {
         try {
-            return DB::connection('DATA_MYSQL')
-                ->table('mst_kelas')
-                ->orderBy('unit')
-                ->orderBy('jenjang')
-                ->orderBy('kelas')
-                ->get(['id', 'unit', 'jenjang', 'kelas'])
-                ->all();
+            return UnitScope::kelasOptions(UnitScope::current())->all();
         } catch (\Throwable) {
             return [];
         }

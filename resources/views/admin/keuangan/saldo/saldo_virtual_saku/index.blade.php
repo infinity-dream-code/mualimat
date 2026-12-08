@@ -75,7 +75,9 @@
                             <div class="col-sm-10">
                                 <select class="form-select" id="filter[sekolah]" name="filter[sekolah]"
                                         data-control="select2" data-placeholder="Pilih Sekolah">
+                                    @empty($unitScope)
                                     <option value="all">Semua</option>
+                                    @endempty
                                     @isset($sekolah)
                                         @foreach($sekolah as $item)
                                             <option
@@ -223,5 +225,6 @@
 
     </script>
 
+    {!! \App\Support\UnitScope::bladeLockScript($unitScope ?? null) !!}
     {!! ($modalLink??'') !!}
 @endsection

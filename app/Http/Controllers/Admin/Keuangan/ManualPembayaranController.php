@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin\Keuangan;
 
 use App\Http\Controllers\Admin\Keuangan\Saldo\SaldoVirtualAccountController;
 use App\Http\Controllers\Controller;
+use App\Support\UnitScope;
 use App\Models\scctbill;
 use App\Models\scctbill_detail;
 use App\Models\scctcust;
@@ -33,10 +34,33 @@ class ManualPembayaranController extends Controller
 
     public string $cacheKey = 'pembayaran_manual';
 
+    private ?string $unitScope = null;
+
     public function __construct()
     {
         $this->datasUrl = route('admin.keuangan.manual-pembayaran.get-data');
         $this->columnsUrl = route('admin.keuangan.manual-pembayaran.get-column');
+
+        $this->middleware(function ($request, $next) {
+            $this->unitScope = UnitScope::current();
+
+            return $next($request);
+        });
+    }
+
+    private function rejectCrossUnitCustid(mixed $custid): ?\Illuminate\Http\JsonResponse
+    {
+        if ($this->unitScope === null || $custid === null || $custid === '') {
+            return null;
+        }
+
+        $siswaQuery = scctcust::query()->where('CUSTID', $custid);
+        UnitScope::apply($siswaQuery, $this->unitScope, 'CODE01');
+        if (!$siswaQuery->exists()) {
+            return response()->json(['message' => 'Siswa tidak ditemukan atau tidak termasuk unit Anda'], 422);
+        }
+
+        return null;
     }
 
     public function getColumn()
@@ -80,6 +104,10 @@ class ManualPembayaranController extends Controller
         $rowperpage = $request->get("length");
 
         if ($request->siswa) {
+            if ($denied = $this->rejectCrossUnitCustid($request->siswa)) {
+                return $denied;
+            }
+
             $columnName_arr = $request->get('columns');
             $search_arr = $request->get('search');
 
@@ -132,8 +160,9 @@ class ManualPembayaranController extends Controller
                 ->where('scctbill.FSTSBolehBayar', '=', 1)
                 ->when($tahun_pelajaran && $tahun_pelajaran != 'all', function ($query) use ($tahun_pelajaran) {
                     return $query->where('scctbill.BTA', '=', $tahun_pelajaran);
-                })
-            ->groupBy('scctbill.AA');
+                });
+            UnitScope::apply($query, $this->unitScope, 'scctcust.CODE01');
+            $query->groupBy('scctbill.AA');
 
             $totalRecords = Cache::remember('total_tagihan_manual_bayar', 600, function () use ($query) {
                 return $query->select('count(*) as allcount')->count();
@@ -210,6 +239,7 @@ class ManualPembayaranController extends Controller
 //        $data['thn_aka'] = mst_thn_aka::where('thn_aka', '!=', null)->get();
 //        $data['kelas'] = mst_kelas::get();
         $data['tanda_tangan'] = User::getTandaTanganBase64();
+        $data['unitScope'] = $this->unitScope;
 
         return view('admin.keuangan.manual_pembayaran', $data);
     }
@@ -218,6 +248,10 @@ class ManualPembayaranController extends Controller
     {
         if (!$request->siswa) {
             return response()->json(['message' => 'Silahkan periksa form anda'], 422);
+        }
+
+        if ($denied = $this->rejectCrossUnitCustid($request->siswa)) {
+            return $denied;
         }
 
         $whereAny = [
@@ -255,6 +289,9 @@ class ManualPembayaranController extends Controller
                         SEPARATOR ', ') as 'nama_akun'")
             )
             ->where('scctbill.CUSTID', $request->siswa)
+            ->tap(function ($query) {
+                UnitScope::apply($query, $this->unitScope, 'scctcust.CODE01');
+            })
             ->orderBy('scctbill.PAIDST', 'asc')
             ->orderBy('scctbill.FUrutan', 'asc')
             ->get();
@@ -319,15 +356,18 @@ class ManualPembayaranController extends Controller
             $totalBayar += $nominalBayar[$key];
         }
 
-        $siswa = scctcust::where('CUSTID', $request->siswa)->first();
+        $siswaQuery = scctcust::query()->where('CUSTID', $request->siswa);
+        UnitScope::apply($siswaQuery, $this->unitScope, 'CODE01');
+        $siswa = $siswaQuery->first();
         if (!$siswa) {
             Log::warning('manual-pembayaran.store.siswa_not_found', [
                 'siswa' => $request->input('siswa'),
             ]);
-            return response()->json(['message' => 'Siswa tidak ditemukan'], 422);
+            return response()->json(['message' => 'Siswa tidak ditemukan atau tidak termasuk unit Anda'], 422);
         }
 
         $tagihans = scctbill::whereIn('AA', $posts)
+            ->where('CUSTID', $request->siswa)
             ->where('PAIDST', '=', 0)
             ->where('FSTSBolehBayar', '=', 1)
             ->orderBy('FUrutan', 'asc')
@@ -558,7 +598,12 @@ class ManualPembayaranController extends Controller
     {
         if ($request->session()->has('tagihan_baru_dibayar')) {
             $tagihanForPrint = $request->session()->get('tagihan_baru_dibayar');
-            $cust = $request->session()->get('siswa_tagihan_baru_dibayar')->CUSTID;
+            $siswaSession = $request->session()->get('siswa_tagihan_baru_dibayar');
+            $cust = $siswaSession->CUSTID;
+            if ($denied = $this->rejectCrossUnitCustid($cust)) {
+                return $denied;
+            }
+
             $whereAny = [
                 'scctcust.NMCUST',
                 'scctcust.NOCUST',
@@ -653,11 +698,13 @@ class ManualPembayaranController extends Controller
             return response()->json(['message' => 'Silahkan pilih tagihan yang akan dipratinjau'], 422);
         }
 
-        $siswa = scctcust::where('scctcust.CUSTID', $request->siswa)
-            ->select($select)
-            ->first();
+        $siswaQuery = scctcust::query()->where('scctcust.CUSTID', $request->siswa);
+        UnitScope::apply($siswaQuery, $this->unitScope, 'scctcust.CODE01');
+        $siswa = $siswaQuery->select($select)->first();
 
-        if (!$siswa) return response()->json(['message' => 'Siswa tidak ditemukan'], 422);
+        if (!$siswa) {
+            return response()->json(['message' => 'Siswa tidak ditemukan atau tidak termasuk unit Anda'], 422);
+        }
         try {
             $tagihans = scctbill::leftJoin('scctcust', 'scctcust.CUSTID', 'scctbill.CUSTID')
                 ->where('scctbill.CUSTID', $request->siswa)
@@ -698,9 +745,11 @@ class ManualPembayaranController extends Controller
             'nocust' => ['required', 'regex:/^[0-9]+$/'],
         ], ValidationMessage::messages(), ValidationMessage::attributes());
 
-        $siswa = scctcust::where('CUSTID', $request->custid)->first();
+        $siswaQuery = scctcust::query()->where('CUSTID', $request->custid);
+        UnitScope::apply($siswaQuery, $this->unitScope, 'CODE01');
+        $siswa = $siswaQuery->first();
         if (!$siswa) {
-            return response()->json(['message' => 'Siswa tidak ditemukan'], 422);
+            return response()->json(['message' => 'Siswa tidak ditemukan atau tidak termasuk unit Anda'], 422);
         }
 
         $nocust = trim((string) $request->nocust);

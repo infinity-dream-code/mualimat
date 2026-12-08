@@ -8,6 +8,7 @@ use App\Models\mst_kelas;
 use App\Models\mst_tagihan;
 use App\Models\mst_thn_aka;
 use App\Models\mst_sekolah;
+use App\Support\UnitScope;
 use App\Models\u_akun;
 use App\Models\scctbill;
 use App\Models\scctbill_detail;
@@ -37,7 +38,7 @@ class RekapPenerimaanController extends Controller
         'nama_tagihan' => 'scctbill.BILLNM',
         'bank' => 'scctbill.FIDBANK',
         'kelas' => 'scctcust.DESC02',
-        'sekolah' => 'scctcust.CODE02',
+        'sekolah' => 'scctcust.CODE01',
         'siswa' => 'scctcust.nmcust',
         'custid' => 'scctcust.CUSTID',
     ];
@@ -80,16 +81,7 @@ class RekapPenerimaanController extends Controller
 
     private function applyUnitScope($query, string $table = 'scctcust'): void
     {
-        if (blank($this->sekolah)) {
-            return;
-        }
-
-        $unit = trim((string) $this->sekolah);
-        $query->where(function ($q) use ($table, $unit) {
-            $q->where($table . '.CODE01', $unit)
-                ->orWhere($table . '.CODE02', $unit)
-                ->orWhereRaw('UPPER(TRIM(' . $table . '.DESC01)) = UPPER(?)', [$unit]);
-        });
+        UnitScope::apply($query, blank($this->sekolah) ? null : trim((string) $this->sekolah), $table . '.CODE01');
     }
 
     private function resolveScopedSchoolCodes(): array
@@ -138,7 +130,7 @@ class RekapPenerimaanController extends Controller
 
     public function index()
     {
-        $schoolCodes = $this->resolveScopedSchoolCodes();
+        $unitScope = blank($this->sekolah) ? null : trim((string) $this->sekolah);
 
         $data['title'] = $this->title;
         $data['mainTitle'] = $this->mainTitle;
@@ -147,16 +139,9 @@ class RekapPenerimaanController extends Controller
         $data['post'] = u_akun::select(['KodeAkun', 'NamaAkun'])->orderBy('KodeAkun')->get();
         $data['nama_tagihan'] = mst_tagihan::select(['tagihan'])->whereNotNull('tagihan')->orderBy('urut')->get();
         $data['thn_aka'] = mst_thn_aka::select(['thn_aka'])->where('thn_aka', '!=', null)->get();
-        $data['kelas'] = mst_kelas::query()
-            ->when(!empty($schoolCodes), function ($query) use ($schoolCodes) {
-                $query->whereIn('kelompok', $schoolCodes);
-            })
-            ->orderByRaw("CASE WHEN jenjang REGEXP '^[0-9]+$' THEN 0 ELSE 1 END, jenjang")
-            ->orderByRaw("CASE WHEN kelas REGEXP '^[0-9]+$' THEN 0 ELSE 1 END, kelas")
-            ->get();
-        $data['unit'] = mst_sekolah::when(!empty($schoolCodes), function ($query) use ($schoolCodes) {
-            $query->whereIn('CODE01', $schoolCodes);
-        })->get();
+        $data['kelas'] = UnitScope::kelasOptions($unitScope);
+        $data['unit'] = UnitScope::sekolahOptions($unitScope);
+        $data['unitScope'] = $unitScope;
         $data['bank'] = (new scctbill())->metodeBayar;
 
         return view('admin.keuangan.penerimaan_siswa.rekap_penerimaan', $data);
@@ -284,7 +269,7 @@ class RekapPenerimaanController extends Controller
                             'post' => 'scctbill_detail.KodePost',
                             'nama_tagihan' => 'scctbill.BILLNM',
                             'bank' => 'scctbill.FIDBANK',
-                            'unit' => 'scctcust.CODE02',
+                            'unit' => 'scctcust.CODE01',
                             'kelas' => 'scctcust.DESC02',
                             'siswa' => 'scctcust.nocust',
                             'custid' => 'scctbill.CUSTID',
@@ -356,7 +341,7 @@ class RekapPenerimaanController extends Controller
                                 $value = $filter[2] ?? null;
                                 if (!blank($value)) {
                                     $query->where(function ($q) use ($value) {
-                                        $q->whereRaw('TRIM(CAST(scctcust.CODE02 AS CHAR)) = ?', [trim((string) $value)]);
+                                        $q->whereRaw('TRIM(CAST(scctcust.CODE01 AS CHAR)) = ?', [trim((string) $value)]);
                                     });
                                 }
                                 continue;
@@ -538,7 +523,7 @@ class RekapPenerimaanController extends Controller
                         'post' => 'scctbill_detail.KodePost',
                         'nama_tagihan' => 'scctbill.BILLNM',
                         'bank' => 'scctbill.FIDBANK',
-                        'unit' => 'scctcust.CODE02',
+                        'unit' => 'scctcust.CODE01',
                         'kelas' => 'scctcust.DESC02',
                         'siswa' => 'scctcust.nocust',
                         'custid' => 'scctbill.CUSTID',

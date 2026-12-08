@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Support\PerNisMatrixPdf;
 use App\Models\mst_kelas;
 use App\Models\mst_sekolah;
+use App\Support\UnitScope;
 use App\Models\mst_tagihan;
 use App\Models\mst_thn_aka;
 use App\Models\u_akun;
@@ -69,16 +70,7 @@ class RekapTagihanController extends Controller
 
     private function applyUnitScope($query, string $table = 'scctcust'): void
     {
-        if (blank($this->sekolah)) {
-            return;
-        }
-
-        $unit = trim((string) $this->sekolah);
-        $query->where(function ($q) use ($table, $unit) {
-            $q->where($table . '.CODE01', $unit)
-                ->orWhere($table . '.CODE02', $unit)
-                ->orWhereRaw('UPPER(TRIM(' . $table . '.DESC01)) = UPPER(?)', [$unit]);
-        });
+        UnitScope::apply($query, blank($this->sekolah) ? null : trim((string) $this->sekolah), $table . '.CODE01');
     }
 
     private function resolveScopedSchoolCodes(): array
@@ -104,7 +96,7 @@ class RekapTagihanController extends Controller
 
     public function index()
     {
-        $schoolCodes = $this->resolveScopedSchoolCodes();
+        $unitScope = blank($this->sekolah) ? null : trim((string) $this->sekolah);
 
         $data['title'] = $this->title;
         $data['mainTitle'] = $this->mainTitle;
@@ -114,14 +106,11 @@ class RekapTagihanController extends Controller
 
         $data['thn_aka'] = mst_thn_aka::orderBy('thn_aka', 'desc')->get();
         if (Schema::hasTable('mst_sekolah')) {
-            $data['sekolah'] = mst_sekolah::when(!empty($schoolCodes), function ($query) use ($schoolCodes) {
-                $query->whereIn('CODE01', $schoolCodes);
-            })->get();
+            $data['sekolah'] = UnitScope::sekolahOptions($unitScope);
         } else {
             $data['sekolah'] = scctcust::selectRaw('CODE01, DESC01')
-                ->when($this->sekolah, function ($query) {
-                    $query->where('DESC01', $this->sekolah)
-                        ->orWhere('CODE01', $this->sekolah);
+                ->when($unitScope, function ($query) use ($unitScope) {
+                    $query->whereRaw('TRIM(CAST(CODE01 AS CHAR)) = ?', [$unitScope]);
                 })
                 ->whereNotNull('CODE01')
                 ->where('CODE01', '!=', '')
@@ -129,12 +118,8 @@ class RekapTagihanController extends Controller
                 ->orderBy('DESC01')
                 ->get();
         }
-        $data['kelas'] = mst_kelas::query()
-            ->when(!empty($schoolCodes), function ($query) use ($schoolCodes) {
-                $query->whereIn('kelompok', $schoolCodes);
-            })
-            ->orderByRaw("CASE WHEN kelas REGEXP '^[0-9]+$' THEN 0 ELSE 1 END, kelas")
-            ->get();
+        $data['kelas'] = UnitScope::kelasOptions($unitScope);
+        $data['unitScope'] = $unitScope;
         $data['tagihan'] = mst_tagihan::orderBy('urut', 'asc')->get();
         $data['akun'] = u_akun::orderBy('KodeAkun', 'asc')->get();
 
@@ -482,7 +467,7 @@ class RekapTagihanController extends Controller
                             $value = $filter[2] ?? null;
                             if (!blank($value)) {
                                 $query->where(function ($q) use ($value) {
-                                    $q->where('scctcust.CODE02', '=', $value);
+                                    $q->whereRaw('TRIM(CAST(scctcust.CODE01 AS CHAR)) = ?', [trim((string) $value)]);
                                 });
                             }
                             continue;

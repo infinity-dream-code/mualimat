@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin\Smartcard;
 
 use App\Http\Controllers\Controller;
 use App\Support\SmartcardExcelExport;
+use App\Support\UnitScope;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
@@ -146,13 +147,7 @@ class TransaksiBelanjaController extends Controller
     private function fetchKelasOptions(): array
     {
         try {
-            return $this->db()
-                ->table('mst_kelas')
-                ->orderBy('unit')
-                ->orderBy('jenjang')
-                ->orderBy('kelas')
-                ->get(['id', 'unit', 'jenjang', 'kelas'])
-                ->all();
+            return UnitScope::kelasOptions(UnitScope::current())->all();
         } catch (\Throwable) {
             return [];
         }

@@ -15,6 +15,7 @@ use App\Models\sccttran;
 use App\Models\User;
 use App\Support\CacheHandler;
 use App\Support\FilterHandler;
+use App\Support\UnitScope;
 use Auth;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -26,6 +27,7 @@ use Illuminate\Support\Str;
 class DataPenerimaanController extends Controller
 {
     public ?string $sekolah = null;
+    public ?string $unitScope = null;
     private string $title = 'Data Penerimaan';
     private string $cacheKey = 'data penerimaan';
     private array $allowedFilters = [
@@ -36,7 +38,7 @@ class DataPenerimaanController extends Controller
         'kelas' => 'scctcust.DESC02',
         'nama' => 'scctcust.NMCUST',
         'nis' => 'scctcust.NOCUST',
-        'sekolah' => 'scctcust.CODE02',
+        'sekolah' => 'scctcust.CODE01',
         'angkatan' => 'scctcust.DESC04',
         'periode_mulai' => 'scctbill.BILLAC_start',
         'periode_akhir' => 'scctbill.BILLAC_end',
@@ -51,8 +53,8 @@ class DataPenerimaanController extends Controller
 
         $this->middleware(function ($request, $next) {
             if (\Illuminate\Support\Facades\Auth::check()) {
-                $user = Auth::user();
-                $this->sekolah = $user->sekolah;
+                $this->unitScope = UnitScope::current();
+                $this->sekolah = $this->unitScope;
             }
             return $next($request);
         });
@@ -65,14 +67,10 @@ class DataPenerimaanController extends Controller
         $data['datasUrl'] = $this->datasUrl();
         $data['post'] = mst_tagihan::select(['tagihan'])->get();
         $data['thn_aka'] = mst_thn_aka::getMstThnAkaAttributes();
-        $data['kelas'] = mst_kelas::getMstKelasAttributes();
+        $data['kelas'] = UnitScope::kelasOptions($this->unitScope);
         $data['tanda_tangan'] = User::getTandaTanganBase64();
-        $data['sekolah'] = mst_sekolah::when($this->sekolah, function ($query) {
-            $query->where(function ($q) {
-                $q->where("CODE01", $this->sekolah)
-                    ->orWhere("DESC01", $this->sekolah);
-            });
-        })->get();
+        $data['sekolah'] = UnitScope::sekolahOptions($this->unitScope);
+        $data['unitScope'] = $this->unitScope;
 //        dd($data['tanda_tangan']);
         $scctbillModel = new scctbill();
         $data['bank'] = $scctbillModel->metodeBayar;
@@ -151,7 +149,7 @@ class DataPenerimaanController extends Controller
         $filter = FilterHandler::resolveFilters($request->input('filter'), $this->allowedFilters);
         if ($this->sekolah !== null) {
             $filter = array_merge($filter, [
-                'scctcust.CODE02' => $this->sekolah,
+                'scctcust.CODE01' => $this->sekolah,
             ]);
         }
 
@@ -252,11 +250,10 @@ class DataPenerimaanController extends Controller
             })
             ->when(!blank(data_get($request->input('filter', []), 'sekolah')) && strtolower((string)data_get($request->input('filter', []), 'sekolah')) !== 'all', function ($query) use ($request) {
                 $sekolah = trim((string)data_get($request->input('filter', []), 'sekolah'));
-                $query->where(function ($sub) use ($sekolah) {
-                    $sub->where('scctcust.CODE02', '=', $sekolah)
-                        ->orWhere('scctcust.CODE02', 'like', "%{$sekolah}%");
-                });
+                $query->whereRaw('TRIM(CAST(scctcust.CODE01 AS CHAR)) = ?', [trim($sekolah)]);
             });
+
+        UnitScope::apply($query, $this->unitScope);
 
         $cacheKey = CacheHandler::cacheKey($this->cacheKey, 'data_penerimaan_count', $filter, $searchValue ?? '');
 
@@ -375,7 +372,7 @@ class DataPenerimaanController extends Controller
                                 'kelas' => 'scctcust.DESC02',
                                 'nama' => 'scctcust.NMCUST',
                                 'nis' => 'scctcust.NOCUST',
-                                'sekolah' => 'scctcust.CODE02',
+                                'sekolah' => 'scctcust.CODE01',
                                 'angkatan' => 'scctcust.DESC04',
                                 'periode_mulai', 'periode_akhir' => 'scctbill.BILLAC',
                                 default => null
@@ -536,11 +533,11 @@ class DataPenerimaanController extends Controller
                     }
                 })
                 ->when($this->sekolah, function ($q) {
-                    $q->where('d.CODE02', $this->sekolah);
+                    $q->whereRaw('TRIM(CAST(d.CODE01 AS CHAR)) = ?', [trim((string) $this->sekolah)]);
                 })
                 ->when(!blank($filter['sekolah'] ?? null) && strtolower((string)$filter['sekolah']) !== 'all', function ($q) use ($filter) {
                     $sekolah = trim((string)$filter['sekolah']);
-                    $q->where('d.CODE02', $sekolah);
+                    $q->whereRaw('TRIM(CAST(d.CODE01 AS CHAR)) = ?', [$sekolah]);
                 })
                 ->when(!blank($filter['kelas'] ?? null) && strtolower((string)$filter['kelas']) !== 'all', function ($q) use ($filter) {
                     $kelas = trim((string)$filter['kelas']);

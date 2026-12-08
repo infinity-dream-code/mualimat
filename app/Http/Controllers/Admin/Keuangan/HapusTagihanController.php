@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Admin\Keuangan;
 
 use App\Http\Controllers\Controller;
-use App\Models\mst_kelas;
+use App\Support\UnitScope;
 use App\Models\mst_tagihan;
 use App\Models\mst_thn_aka;
 use App\Models\scctbill;
@@ -18,11 +18,19 @@ use Illuminate\Support\Facades\Validator;
 
 class HapusTagihanController extends Controller
 {
+    private ?string $unitScope = null;
+
     public function __construct()
     {
         $this->title = 'Hapus Tagihan Siswa';
         $this->datasUrl = route('admin.keuangan.hapus-tagihan.get-data');
         $this->columnsUrl = route('admin.keuangan.hapus-tagihan.get-column');
+
+        $this->middleware(function ($request, $next) {
+            $this->unitScope = UnitScope::current();
+
+            return $next($request);
+        });
     }
 
     public function index()
@@ -32,7 +40,8 @@ class HapusTagihanController extends Controller
         $data['datasUrl'] = $this->datasUrl;
         $data['post'] = mst_tagihan::select(['tagihan'])->get();
         $data['thn_aka'] = mst_thn_aka::select(['thn_aka'])->where('thn_aka', '!=', null)->get();
-        $data['kelas'] = mst_kelas::get();
+        $data['kelas'] = UnitScope::kelasOptions($this->unitScope);
+        $data['unitScope'] = $this->unitScope;
 
         return view('admin.keuangan.hapus_tagihan', $data);
     }
@@ -181,6 +190,7 @@ class HapusTagihanController extends Controller
                     $filterQuery($query);
                 }
             });
+        UnitScope::apply($query, $this->unitScope, 'scctcust.CODE01');
 
         $totalRecords = Cache::remember('total_tagihan_count', 600, function () {
             return scctbill::select('count(*) as allcount')
@@ -215,14 +225,26 @@ class HapusTagihanController extends Controller
 
     public function destroy($id, Request $request)
     {
-        $tagihan = scctbill::where('AA', $id)
-            ->where('FSTSBolehBayar', '=', 1)
-            ->where('PAIDST', '=', 0)
+        $tagihan = scctbill::query()
+            ->join('scctcust', 'scctcust.CUSTID', '=', 'scctbill.CUSTID')
+            ->where('scctbill.AA', $id)
+            ->where('scctbill.FSTSBolehBayar', '=', 1)
+            ->where('scctbill.PAIDST', '=', 0)
+            ->tap(function ($query) {
+                UnitScope::apply($query, $this->unitScope, 'scctcust.CODE01');
+            })
+            ->select('scctbill.*')
             ->first();
         if (!$tagihan) return response()->json(['message' => 'Tagihan tidak ditemukan!'], 422);
 
-        $siswa = scctcust::where('CUSTID', $request->input('user_id'))->first();
+        $siswaQuery = scctcust::query()->where('CUSTID', $request->input('user_id'));
+        UnitScope::apply($siswaQuery, $this->unitScope, 'CODE01');
+        $siswa = $siswaQuery->first();
         if (!$siswa) return response()->json(['message' => 'Siswa tidak ditemukan!'], 422);
+
+        if ((string) $tagihan->CUSTID !== (string) $siswa->CUSTID) {
+            return response()->json(['message' => 'Tagihan tidak ditemukan!'], 422);
+        }
 
         try {
             DB::beginTransaction();
@@ -265,7 +287,23 @@ class HapusTagihanController extends Controller
 
         try {
             DB::beginTransaction();
-            $tagihan = scctbill::whereIn('AA', $request->AA)->update(['FSTSBolehBayar' => 0]);
+            $scopedIds = scctbill::query()
+                ->join('scctcust', 'scctcust.CUSTID', '=', 'scctbill.CUSTID')
+                ->whereIn('scctbill.AA', $request->AA)
+                ->where('scctbill.FSTSBolehBayar', 1)
+                ->where('scctbill.PAIDST', 0)
+                ->tap(function ($query) {
+                    UnitScope::apply($query, $this->unitScope, 'scctcust.CODE01');
+                })
+                ->pluck('scctbill.AA');
+
+            if ($scopedIds->isEmpty()) {
+                DB::rollBack();
+
+                return response()->json(['message' => 'Tagihan tidak ditemukan!'], 422);
+            }
+
+            scctbill::whereIn('AA', $scopedIds)->update(['FSTSBolehBayar' => 0]);
             DB::commit();
             return response()->json(['message' => 'Tagihan dihapus!'], 200);
         } catch (\Exception $e) {

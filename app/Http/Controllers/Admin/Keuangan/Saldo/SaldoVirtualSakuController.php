@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin\Keuangan\Saldo;
 use App\Http\Controllers\Controller;
 use App\Models\mst_kelas;
 use App\Models\mst_sekolah;
+use App\Support\UnitScope;
 use App\Models\mst_thn_aka;
 use App\Models\scctcust;
 use App\Models\sccttran;
@@ -17,6 +18,7 @@ use Mockery\Exception;
 class SaldoVirtualSakuController extends Controller
 {
     public ?string $sekolah = null;
+    public ?string $unitScope = null;
     public string $datasUrl = '';
     public string $detailDatasUrl = '';
     public string $columnsUrl = '';
@@ -30,87 +32,16 @@ class SaldoVirtualSakuController extends Controller
 
     private array $allowedFilters = [
         'kelas' => 'scctcust.DESC02',
-        'sekolah' => 'scctcust.CODE02',
+        'sekolah' => 'scctcust.CODE01',
         'siswa' => 'scctcust.nmcust',
         'angkatan' => 'scctcust.DESC04',
     ];
-
-    private function resolveScopedSchoolCodes(): array
-    {
-        if (blank($this->sekolah)) {
-            return [];
-        }
-
-        $unit = trim((string) $this->sekolah);
-        return mst_sekolah::query()
-            ->where(function ($q) use ($unit) {
-                $q->whereRaw('TRIM(CAST(CODE01 AS CHAR)) = ?', [$unit])
-                    ->orWhereRaw('TRIM(CAST(CODE02 AS CHAR)) = ?', [$unit])
-                    ->orWhereRaw('UPPER(TRIM(DESC01)) = UPPER(?)', [$unit]);
-            })
-            ->pluck('CODE01')
-            ->map(fn($code) => trim((string) $code))
-            ->filter(fn($code) => $code !== '')
-            ->unique()
-            ->values()
-            ->all();
-    }
-
-    private function resolveUnitCodesForSekolahFilter(string $sekolahCode): array
-    {
-        $trimmed = trim($sekolahCode);
-        if ($trimmed === '') {
-            return [];
-        }
-
-        return mst_sekolah::query()
-            ->where(function ($q) use ($trimmed) {
-                $q->whereRaw('TRIM(CAST(CODE01 AS CHAR)) = ?', [$trimmed])
-                    ->orWhereRaw('TRIM(CAST(CODE02 AS CHAR)) = ?', [$trimmed]);
-            })
-            ->get()
-            ->flatMap(fn($row) => [trim((string) $row->CODE01), trim((string) $row->CODE02)])
-            ->filter(fn($code) => $code !== '')
-            ->unique()
-            ->values()
-            ->all();
-    }
-
-    private function scopedUnitCodes(): array
-    {
-        if (blank($this->sekolah)) {
-            return [];
-        }
-
-        $schoolCodes = $this->resolveScopedSchoolCodes();
-        if (empty($schoolCodes)) {
-            return $this->resolveUnitCodesForSekolahFilter((string) $this->sekolah);
-        }
-
-        return collect($schoolCodes)
-            ->flatMap(fn($code) => $this->resolveUnitCodesForSekolahFilter($code))
-            ->filter(fn($code) => $code !== '')
-            ->unique()
-            ->values()
-            ->all();
-    }
 
     private function applyFilterQuery($query, array $filters): void
     {
         foreach ($filters as $filter) {
             if (($filter[0] ?? null) === 'whereRaw') {
                 $query->whereRaw($filter[1], $filter[2] ?? []);
-                continue;
-            }
-            if (($filter[0] ?? null) === '_sekolah') {
-                $codes = $filter[2] ?? [];
-                if (!empty($codes)) {
-                    $query->where(function ($q) use ($codes) {
-                        foreach ($codes as $code) {
-                            $q->orWhereRaw('TRIM(CAST(scctcust.CODE02 AS CHAR)) = ?', [$code]);
-                        }
-                    });
-                }
                 continue;
             }
             if (count($filter) === 3) {
@@ -133,7 +64,8 @@ class SaldoVirtualSakuController extends Controller
     {
         $this->middleware(function ($request, $next) {
             if (Auth::check()) {
-                $this->sekolah = Auth::user()->sekolah;
+                $this->unitScope = UnitScope::current();
+                $this->sekolah = $this->unitScope;
             }
             return $next($request);
         });
@@ -151,22 +83,10 @@ class SaldoVirtualSakuController extends Controller
 
     public function index()
     {
-        $schoolCodes = $this->resolveScopedSchoolCodes();
-
         $data['thn_aka'] = mst_thn_aka::getMstThnAkaAttributes();
-        $data['sekolah'] = mst_sekolah::select(['CODE01', 'DESC01'])
-            ->when(!empty($schoolCodes), function ($query) use ($schoolCodes) {
-                $query->whereIn('CODE01', $schoolCodes);
-            })
-            ->orderBy('DESC01')
-            ->get();
-        $data['kelas'] = mst_kelas::query()
-            ->when(!empty($schoolCodes), function ($query) use ($schoolCodes) {
-                $query->whereIn('kelompok', $schoolCodes);
-            })
-            ->orderByRaw("CASE WHEN jenjang REGEXP '^[0-9]+$' THEN 0 ELSE 1 END, jenjang")
-            ->orderByRaw("CASE WHEN kelas REGEXP '^[0-9]+$' THEN 0 ELSE 1 END, kelas")
-            ->get();
+        $data['sekolah'] = UnitScope::sekolahOptions($this->unitScope);
+        $data['kelas'] = UnitScope::kelasOptions($this->unitScope);
+        $data['unitScope'] = $this->unitScope;
         $data['title'] = $this->title;
         $data['mainTitle'] = $this->mainTitle;
         $data['dataTitle'] = $this->dataTitle;
@@ -187,7 +107,9 @@ class SaldoVirtualSakuController extends Controller
             $data['columnsUrl'] = route('admin.keuangan.saldo.saldo-virtual-saku.transaksi.get-column');
             $data['datasUrl'] = route('admin.keuangan.saldo.saldo-virtual-saku.transaksi.get-data', ['CUSTID' => $id]);
 
-            $data['siswa'] = scctcust::find($id);
+            $siswaQuery = scctcust::query()->where('CUSTID', $id);
+            UnitScope::apply($siswaQuery, $this->unitScope, 'CODE01');
+            $data['siswa'] = $siswaQuery->first();
 
             if ($data['siswa']) {
                 $unit = $data['siswa']->CODE01 ?? $data['siswa']->CODE02 ?? null;
@@ -287,7 +209,7 @@ class SaldoVirtualSakuController extends Controller
                 if (strtolower($val) != 'all' && $val !== null && $val !== '') {
                     $colName = match ($key) {
                         'kelas' => 'scctcust.DESC02',
-                        'sekolah' => 'scctcust.CODE02',
+                        'sekolah' => 'scctcust.CODE01',
                         'siswa' => 'scctcust.nmcust',
                         'angkatan' => 'scctcust.DESC04',
                         'saldo_positif' => '_saldo_positif',
@@ -300,10 +222,7 @@ class SaldoVirtualSakuController extends Controller
                     } else if ($key == 'kelas') {
                         $filters[] = ['scctcust.CODE03', '=', $val];
                     } else if ($key === 'sekolah') {
-                        $unitCodes = $this->resolveUnitCodesForSekolahFilter((string) $val);
-                        if (!empty($unitCodes)) {
-                            $filters[] = ['_sekolah', 'in', $unitCodes];
-                        }
+                        $filters[] = ['scctcust.CODE01', '=', trim((string) $val)];
                     } else if ($key == 'saldo_positif') {
                         if ((string) $val === '1') {
                             $filters[] = ['whereRaw', '(COALESCE(trx.kredit, 0) - COALESCE(trx.debet, 0)) > 0', []];
@@ -314,18 +233,7 @@ class SaldoVirtualSakuController extends Controller
                 }
             }
 
-            $scopedCodes = $this->scopedUnitCodes();
-            if (!empty($scopedCodes)) {
-                $filters[] = ['_sekolah', 'in', $scopedCodes];
-            }
-
             if (!empty($filters)) {
-                $filterQuery = fn($query) => $this->applyFilterQuery($query, $filters);
-            }
-        } else {
-            $scopedCodes = $this->scopedUnitCodes();
-            if (!empty($scopedCodes)) {
-                $filters[] = ['_sekolah', 'in', $scopedCodes];
                 $filterQuery = fn($query) => $this->applyFilterQuery($query, $filters);
             }
         }
@@ -358,6 +266,8 @@ class SaldoVirtualSakuController extends Controller
                 $join->on('trx.CUSTID', '=', 'scctcust.CUSTID');
             });
 
+        UnitScope::apply($query, $this->unitScope);
+
         if ($filterQuery) {
             $query->where(function ($q) use ($filterQuery) {
                 $filterQuery($q);
@@ -373,15 +283,10 @@ class SaldoVirtualSakuController extends Controller
             });
         }
 
-        $scopedCodesForCount = $this->scopedUnitCodes();
-        $totalRecords = Cache::remember('scctcust_total_count_saku_' . md5(json_encode($scopedCodesForCount)), 600, function () use ($scopedCodesForCount) {
-            return scctcust::when(!empty($scopedCodesForCount), function ($query) use ($scopedCodesForCount) {
-                $query->where(function ($q) use ($scopedCodesForCount) {
-                    foreach ($scopedCodesForCount as $code) {
-                        $q->orWhereRaw('TRIM(CAST(CODE02 AS CHAR)) = ?', [$code]);
-                    }
-                });
-            })->count('CUSTID');
+        $totalRecords = Cache::remember('scctcust_total_count_saku_' . md5((string) $this->unitScope), 600, function () {
+            $countQuery = scctcust::query();
+            UnitScope::apply($countQuery, $this->unitScope);
+            return $countQuery->count('CUSTID');
         });
 
         $totalRecordswithFilter = (clone $query)->count('scctcust.CUSTID');

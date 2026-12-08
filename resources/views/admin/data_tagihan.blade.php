@@ -152,7 +152,9 @@
                                 </label>
                                 <select class="form-select" id="filter[unit]" name="filter[unit]"
                                         data-control="select2" data-placeholder="Pilih unit">
+                                    @empty($unitScope)
                                     <option value="all">Semua</option>
+                                    @endempty
                                     @isset($unit)
                                         @foreach($unit as $item)
                                             <option
@@ -660,4 +662,5 @@
             });
         });
     </script>
+    {!! \App\Support\UnitScope::bladeLockScript($unitScope ?? null) !!}
 @endsection

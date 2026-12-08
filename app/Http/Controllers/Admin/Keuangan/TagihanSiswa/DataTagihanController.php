@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Models\ValidationMessage;
 use App\Support\CacheHandler;
 use App\Support\FilterHandler;
+use App\Support\UnitScope;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -25,6 +26,7 @@ use Illuminate\Support\Str;
 class DataTagihanController extends Controller
 {
     public ?string $sekolah = null;
+    public ?string $unitScope = null;
     private string $title = "Keuangan";
     private string $mainTitle = 'Tagihan Siswa';
     private string $dataTitle = 'Data Tagihan Siswa';
@@ -34,7 +36,7 @@ class DataTagihanController extends Controller
         'tahun_akademik' => 'scctbill.BTA',
         'post' => 'scctbill.BILLNM',
         'kelas' => 'scctcust.DESC02',
-        'sekolah' => 'scctcust.CODE02',
+        'sekolah' => 'scctcust.CODE01',
         'angkatan' => 'scctcust.DESC04',
         'siswa' => 'scctcust.nmcust',
         'custid' => 'scctcust.CUSTID',
@@ -47,8 +49,8 @@ class DataTagihanController extends Controller
         Cache::add($key, 1);
         $this->middleware(function ($request, $next) {
             if (Auth::check()) {
-                $user = Auth::user();
-                $this->sekolah = $user->sekolah;
+                $this->unitScope = UnitScope::current();
+                $this->sekolah = $this->unitScope;
             }
             return $next($request);
         });
@@ -135,15 +137,9 @@ class DataTagihanController extends Controller
         $data['thn_aka'] = mst_thn_aka::select(['thn_aka'])
             ->where('thn_aka', '!=', null)
             ->orderBy('thn_aka', 'desc')->get();
-        $data['sekolah'] = mst_sekolah::when($this->sekolah, function ($query) {
-            $query->where(function ($q) {
-                $q->where("CODE01", $this->sekolah)
-                    ->orWhere("DESC01", $this->sekolah);
-            });
-        })->get();
-        $data['kelas'] = mst_kelas::when($this->sekolah, function ($query) {
-            $query->where("unit", $this->sekolah);
-        })->orderByRaw("CASE WHEN kelas REGEXP '^[0-9]+$' THEN 0 ELSE 1 END, kelas")->get();
+        $data['sekolah'] = UnitScope::sekolahOptions($this->unitScope);
+        $data['kelas'] = UnitScope::kelasOptions($this->unitScope);
+        $data['unitScope'] = $this->unitScope;
         $data['tanda_tangan'] = User::getTandaTanganBase64();
 
         return view('admin.keuangan.tagihan_siswa.data_tagihan', $data);
@@ -346,14 +342,14 @@ class DataTagihanController extends Controller
                                 $filters[] = ['scctcust.DESC03', '=', $val[2]];
                             }
                             break;
-                        case 'scctcust.CODE02':
-                            $filters[] = ["scctcust.CODE02", "=", $val];
+                        case 'scctcust.CODE01':
+                            $filters[] = ["scctcust.CODE01", "=", $val];
                             break;
                     }
                 };
 
                 if ($this->sekolah !== null && $this->sekolah !== '') {
-                    $filters[] = ['scctcust.CODE02', '=', $this->sekolah];
+                    $filters[] = ['scctcust.CODE01', '=', $this->sekolah];
                 }
 
                 if (!empty($filters)) {
@@ -534,7 +530,7 @@ class DataTagihanController extends Controller
 
         if ($this->sekolah !== null) {
             $filter = array_merge($filter, [
-                'scctcust.CODE02' => $this->sekolah,
+                'scctcust.CODE01' => $this->sekolah,
             ]);
         }
 
@@ -579,13 +575,15 @@ class DataTagihanController extends Controller
                     case 'scctcust.DESC02':
                         $val = explode("~~", $val);
                         if (count($val) == 3) {
-                            $filters[] = ['scctcust.CODE02', '=', $val[0]];
+                            if (!$this->sekolah) {
+                                $filters[] = ['scctcust.CODE02', '=', $val[0]];
+                            }
                             $filters[] = ['scctcust.DESC02', '=', $val[1]];
                             $filters[] = ['scctcust.DESC03', '=', $val[2]];
                         }
                         break;
-                    case 'scctcust.CODE02':
-                        $filters[] = ["scctcust.CODE02", "=", $val];
+                    case 'scctcust.CODE01':
+                        $filters[] = ["scctcust.CODE01", "=", $val];
                         break;
                     case 'scctcust.DESC04':
                         $filters[] = ['scctcust.DESC04', '=', $val];
@@ -662,6 +660,8 @@ class DataTagihanController extends Controller
                     $filterQuery($query);
                 }
             });
+
+        UnitScope::apply($query, $this->unitScope);
 
         $totalRecords = $this->total();
 
@@ -777,11 +777,16 @@ class DataTagihanController extends Controller
     public function total(): int
     {
         return Cache::remember(
-            "{$this->cacheKey}:total_all_data",
+            "{$this->cacheKey}:total_all_data:" . md5((string) $this->unitScope),
             now()->addMinutes(10),
-            fn() => scctbill::where('scctbill.PAIDST', 0)
-                ->where('scctbill.FSTSBolehBayar', 1)
-                ->count()
+            function () {
+                $query = scctbill::query()
+                    ->leftJoin('scctcust', 'scctcust.CUSTID', 'scctbill.CUSTID')
+                    ->where('scctbill.PAIDST', 0)
+                    ->where('scctbill.FSTSBolehBayar', 1);
+                UnitScope::apply($query, $this->unitScope);
+                return $query->count();
+            }
         );
     }
 }

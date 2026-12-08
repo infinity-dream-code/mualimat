@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin\MasterData;
 
 use App\Http\Controllers\Controller;
+use App\Support\UnitScope;
 use App\Models\mst_kelas;
 use App\Models\mst_sekolah;
 use App\Models\scctcust;
@@ -28,16 +29,38 @@ class MasterKelasController extends Controller
         $this->dataTitle = 'Master Kelas';
         $this->middleware(function ($request, $next) {
             if (Auth::check()) {
-                $user = Auth::user();
-                $this->unit = $user->unit;
+                $this->unit = UnitScope::current();
             }
             return $next($request);
         });
     }
 
+    private function applyKelasUnitFilter($query): void
+    {
+        $unitScope = $this->unit;
+        if (!$unitScope) {
+            return;
+        }
+
+        $desc = mst_sekolah::query()
+            ->whereRaw('TRIM(CODE01) = ?', [$unitScope])
+            ->value('DESC01');
+
+        $query->where(function ($inner) use ($unitScope, $desc) {
+            $inner->whereRaw('TRIM(mst_kelas.unit) = ?', [$unitScope]);
+            if ($desc) {
+                $inner->orWhereRaw('UPPER(TRIM(mst_kelas.unit)) = ?', [strtoupper(trim((string) $desc))]);
+            }
+        });
+    }
+
     public function index()
     {
-        $data['sekolah'] = mst_sekolah::select('CODE01', 'DESC01')->get();
+        $data['sekolah'] = UnitScope::sekolahOptions($this->unit)->map(fn ($item) => (object) [
+            'CODE01' => $item->CODE01,
+            'DESC01' => $item->DESC01,
+        ]);
+        $data['unitScope'] = $this->unit;
         $data['title'] = $this->title;
         $data['mainTitle'] = $this->mainTitle;
         $data['dataTitle'] = $this->dataTitle;
@@ -109,6 +132,7 @@ class MasterKelasController extends Controller
 
         $totalRecordswithFilter = (clone $baseQuery)
             ->whereAny($searchable, 'like', '%' . $searchValue . '%')
+            ->tap(fn ($query) => $this->applyKelasUnitFilter($query))
             ->count();
 
         if ($columnName === 'sekolah') {
@@ -124,9 +148,7 @@ class MasterKelasController extends Controller
             ->orderBy('mst_kelas.jenjang', 'asc')
             ->orderBy('mst_kelas.kelas', 'asc')
             ->whereAny($searchable, 'like', '%' . $searchValue . '%')
-            ->when($this->unit, function ($query) {
-                $query->where("mst_kelas.unit", $this->unit);
-            })
+            ->tap(fn ($query) => $this->applyKelasUnitFilter($query))
             ->select([
                 'mst_kelas.id',
                 'mst_kelas.unit',
