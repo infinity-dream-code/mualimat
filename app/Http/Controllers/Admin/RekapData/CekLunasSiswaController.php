@@ -190,8 +190,8 @@ class CekLunasSiswaController extends Controller
 
     public function cetakPelaporan(Request $request)
     {
-        @set_time_limit(180);
-        @ini_set("memory_limit", "512M");
+        @set_time_limit(120);
+        @ini_set("memory_limit", "256M");
 
         try {
             $filterInput = (array) $request->input("filter", []);
@@ -209,7 +209,7 @@ class CekLunasSiswaController extends Controller
                 ], 422);
             }
 
-            // Satu query (limit+1) — hindari COUNT mahal
+            // HTML preview ( DomPDF sering 500/timeout di ~1300 baris )
             $rows = $this->fetchRows($request, "", self::CETAK_MAX_ROWS + 1);
 
             if (count($rows) === 0) {
@@ -228,24 +228,12 @@ class CekLunasSiswaController extends Controller
                 ], 422);
             }
 
-            // Bersihkan karakter yang sering bikin DomPDF gagal
-            $rows = array_map(function (array $row) {
-                foreach (["BTA", "nocust", "nmcust", "BILLNM", "kelas_display", "CODE02"] as $field) {
-                    if (!isset($row[$field]) || !is_string($row[$field])) {
-                        continue;
-                    }
-                    $row[$field] = $this->sanitizePdfText($row[$field]);
-                }
-                return $row;
-            }, $rows);
-
-            $pdf = Pdf::loadView("pdf.cek_lunas_siswa.laporan", [
-                "rows" => $rows,
-                "filter" => $filterInput,
-            ])->setPaper("a4", "landscape");
-
-            // inline = preview di browser, bukan auto-download
-            return $pdf->stream("cek-lunas-siswa.pdf");
+            return response()
+                ->view("pdf.cek_lunas_siswa.laporan", [
+                    "rows" => $rows,
+                    "filter" => $filterInput,
+                ])
+                ->header("Content-Type", "text/html; charset=UTF-8");
         } catch (\Throwable $e) {
             report($e);
             return response()->json([
@@ -253,16 +241,6 @@ class CekLunasSiswaController extends Controller
                 "error" => $e->getMessage(),
             ], 422);
         }
-    }
-
-    private function sanitizePdfText(string $value): string
-    {
-        $value = str_replace("\0", "", $value);
-        if (!mb_check_encoding($value, "UTF-8")) {
-            $value = mb_convert_encoding($value, "UTF-8", "UTF-8, ISO-8859-1, Windows-1252");
-        }
-        // Hapus control chars non-printable (kecuali tab/newline)
-        return preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $value) ?? $value;
     }
 
     private function buildFilteredQuery(Request $request, string $searchValue)

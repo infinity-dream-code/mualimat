@@ -332,7 +332,7 @@
         if (cetakPelaporan) {
             cetakPelaporan.addEventListener('click', function (e) {
                 e.preventDefault();
-                loadingAlert('Membuat Laporan');
+                loadingAlert('Menyiapkan preview laporan');
                 let url = '{{route('admin.rekap-data.cek-lunas-siswa.cetak-pelaporan')}}';
                 const form = new FormData(document.getElementById('filter-form'));
                 const params = new URLSearchParams();
@@ -340,57 +340,41 @@
                     params.append(key, value);
                 }
                 const fullUrl = `${url}?${params.toString()}`;
-                const request = new Request(fullUrl, {
-                    method: "GET",
+                fetch(fullUrl, {
+                    method: 'GET',
                     headers: {
                         'X-CSRF-TOKEN': csrfToken,
-                        'Accept': 'application/pdf, application/json'
+                        'Accept': 'text/html, application/json'
                     }
-                });
-                fetch(request)
+                })
                     .then(async (res) => {
                         const ct = (res.headers.get('content-type') || '').toLowerCase();
-                        const isJson = ct.includes('application/json');
-                        const isHtml = ct.includes('text/html');
-                        const isPdf = ct.includes('application/pdf') || ct.includes('octet-stream');
-
-                        if (!res.ok || isJson || isHtml) {
+                        if (!res.ok || ct.includes('application/json')) {
                             let message = 'Gagal mencetak laporan';
                             try {
-                                if (isJson) {
+                                if (ct.includes('application/json')) {
                                     const json = await res.json();
                                     message = json.message || json.error || message;
                                 } else if (res.status === 504 || res.status === 502) {
-                                    message = 'Server timeout. Persempit filter (nama tagihan) lalu coba lagi.';
+                                    message = 'Server timeout. Persempit filter lalu coba lagi.';
                                 } else {
-                                    message = 'Gagal mencetak laporan (HTTP ' + res.status + '). Coba persempit filter.';
+                                    message = 'Gagal mencetak laporan (HTTP ' + res.status + ')';
                                 }
                             } catch (err) { /* ignore */ }
                             throw Object.assign(new Error(message), { status: res.status });
                         }
-
-                        const blob = await res.blob();
-                        if (!blob || blob.size < 100) {
-                            throw new Error('File laporan kosong / gagal dibuat');
-                        }
-                        // Deteksi PDF via magic bytes jika Content-Type tidak akurat
-                        const head = await blob.slice(0, 5).text();
-                        if (!isPdf && !head.startsWith('%PDF')) {
-                            throw new Error('Respons bukan file PDF. Coba refresh halaman.');
-                        }
-                        return blob;
+                        return res.text();
                     })
-                    .then(blob => {
-                        const pdfBlob = new Blob([blob], { type: 'application/pdf' });
-                        const blobUrl = URL.createObjectURL(pdfBlob);
+                    .then(html => {
+                        const blobUrl = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
                         const preview = window.open(blobUrl, '_blank');
                         Swal.close();
                         if (!preview) {
-                            warningAlert('Popup diblokir browser. Izinkan popup untuk preview laporan, atau <a href="' + blobUrl + '" target="_blank">klik di sini</a>.');
+                            warningAlert('Popup diblokir. Izinkan popup, atau <a href="' + blobUrl + '" target="_blank">buka preview di sini</a>.');
                             return;
                         }
-                        successAlert('Laporan siap ditampilkan (preview)');
-                        setTimeout(() => URL.revokeObjectURL(blobUrl), 120000);
+                        successAlert('Preview laporan siap ditampilkan');
+                        setTimeout(() => URL.revokeObjectURL(blobUrl), 180000);
                     })
                     .catch(error => {
                         errorAlert(error.message || 'Gagal mencetak laporan');
