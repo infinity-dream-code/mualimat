@@ -3,14 +3,13 @@
 namespace App\Http\Controllers\Admin\RekapData;
 
 use App\Http\Controllers\Controller;
-use App\Models\mst_kelas;
 use App\Models\mst_tagihan;
 use App\Models\mst_thn_aka;
 use App\Models\scctbill;
 use App\Models\scctcust;
+use App\Support\UnitScope;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 
 class CekLunasSiswaController extends Controller
 {
@@ -21,9 +20,7 @@ class CekLunasSiswaController extends Controller
     public function __construct()
     {
         $this->middleware(function ($request, $next) {
-            if (Auth::check()) {
-                $this->unitScope = Auth::user()->unit;
-            }
+            $this->unitScope = UnitScope::current();
             return $next($request);
         });
     }
@@ -39,10 +36,9 @@ class CekLunasSiswaController extends Controller
             ->distinct()
             ->orderBy("thn_aka", "desc")
             ->get();
-        $data["kelas"] = mst_kelas::when($this->unitScope, fn ($q) => $q->where("unit", $this->unitScope))
-            ->orderByRaw("CASE WHEN kelas REGEXP '^[0-9]+$' THEN 0 ELSE 1 END, kelas")
-            ->get();
+        $data["kelas"] = UnitScope::kelasOptions($this->unitScope);
         $data["tagihan"] = mst_tagihan::orderBy("urut", "asc")->get();
+        $data["unitScope"] = $this->unitScope;
 
         return view("admin.rekap_data.cek_lunas_siswa.index", $data);
     }
@@ -118,11 +114,8 @@ class CekLunasSiswaController extends Controller
             }
         };
 
-        $unitScope = $this->unitScope;
-
         $baseQuery = scctbill::leftJoin("scctcust", "scctcust.CUSTID", "scctbill.CUSTID")
             ->where("scctbill.FSTSBolehBayar", 1)
-            ->when($unitScope, fn ($q) => $q->where("scctcust.CODE02", $unitScope))
             ->when(!blank($searchValue), function ($q) use ($searchValue) {
                 $sanitized = str_replace(["\\", "%", "_"], ["\\\\", "\\%", "\\_"], $searchValue);
                 $q->where(function ($q2) use ($sanitized) {
@@ -131,6 +124,7 @@ class CekLunasSiswaController extends Controller
                 });
             })
             ->where($filterClosure);
+        UnitScope::apply($baseQuery, $this->unitScope);
 
         $totalRecords = (clone $baseQuery)->count("scctbill.AA");
         $totalRecordsWithFilter = $totalRecords;
@@ -188,7 +182,9 @@ class CekLunasSiswaController extends Controller
             return response()->json(["error" => "Siswa tidak ditemukan"], 422);
         }
 
-        $siswa = scctcust::where("custid", $custid)->first();
+        $siswaQuery = scctcust::query()->where("CUSTID", $custid);
+        UnitScope::apply($siswaQuery, $this->unitScope, "CODE01");
+        $siswa = $siswaQuery->first();
         if (!$siswa) {
             return response()->json(["error" => "Siswa tidak ditemukan"], 422);
         }

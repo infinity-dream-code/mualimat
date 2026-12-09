@@ -305,7 +305,7 @@ class CopyTagihanController extends Controller
             });
         }
         if ($this->unitScope) {
-            $custQuery->where('CODE02', $this->unitScope);
+            \App\Support\UnitScope::apply($custQuery, $this->unitScope, 'CODE01');
         }
 
         $custIds = $custQuery->pluck('CUSTID');
@@ -348,7 +348,7 @@ class CopyTagihanController extends Controller
             });
         }
         if ($this->unitScope) {
-            $query->where('scctcust.CODE02', $this->unitScope);
+            \App\Support\UnitScope::apply($query, $this->unitScope);
         }
         if ($request->jenis === 'belum') {
             $query->where('scctbill.PAIDST', 0);
