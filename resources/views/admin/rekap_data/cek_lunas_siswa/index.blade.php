@@ -350,32 +350,37 @@
                 fetch(request)
                     .then(async (res) => {
                         const ct = (res.headers.get('content-type') || '').toLowerCase();
-                        if (!res.ok || ct.includes('application/json') || ct.includes('text/html')) {
+                        const isJson = ct.includes('application/json');
+                        const isHtml = ct.includes('text/html');
+                        const isPdf = ct.includes('application/pdf') || ct.includes('octet-stream');
+
+                        if (!res.ok || isJson || isHtml) {
                             let message = 'Gagal mencetak laporan';
                             try {
-                                if (ct.includes('application/json')) {
+                                if (isJson) {
                                     const json = await res.json();
-                                    message = json.message || message;
+                                    message = json.message || json.error || message;
+                                } else if (res.status === 504 || res.status === 502) {
+                                    message = 'Server timeout. Persempit filter (nama tagihan) lalu coba lagi.';
                                 } else {
-                                    const text = await res.text();
-                                    if (res.status === 504 || res.status === 502) {
-                                        message = 'Server timeout. Persempit filter lalu coba lagi.';
-                                    } else if (text) {
-                                        message = 'Gagal mencetak laporan (HTTP ' + res.status + ')';
-                                    }
+                                    message = 'Gagal mencetak laporan (HTTP ' + res.status + '). Coba persempit filter.';
                                 }
                             } catch (err) { /* ignore */ }
                             throw Object.assign(new Error(message), { status: res.status });
                         }
-                        if (!ct.includes('application/pdf') && !ct.includes('octet-stream')) {
-                            throw new Error('Respons bukan file PDF. Coba refresh halaman.');
-                        }
-                        return res.blob();
-                    })
-                    .then(blob => {
+
+                        const blob = await res.blob();
                         if (!blob || blob.size < 100) {
                             throw new Error('File laporan kosong / gagal dibuat');
                         }
+                        // Deteksi PDF via magic bytes jika Content-Type tidak akurat
+                        const head = await blob.slice(0, 5).text();
+                        if (!isPdf && !head.startsWith('%PDF')) {
+                            throw new Error('Respons bukan file PDF. Coba refresh halaman.');
+                        }
+                        return blob;
+                    })
+                    .then(blob => {
                         const blobUrl = URL.createObjectURL(blob);
                         const a = document.createElement('a');
                         a.href = blobUrl;
@@ -441,16 +446,16 @@
                     if (!blob || blob.size < 100) {
                         throw new Error('File kartu siswa kosong / gagal dibuat');
                     }
-                    const blobUrl = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = blobUrl;
-                    a.download = 'kartu-siswa.pdf';
-                    document.body.appendChild(a);
-                    a.click();
-                    a.remove();
-                    setTimeout(() => URL.revokeObjectURL(blobUrl), 30000);
+                    const pdfBlob = new Blob([blob], { type: 'application/pdf' });
+                    const blobUrl = URL.createObjectURL(pdfBlob);
+                    const preview = window.open(blobUrl, '_blank');
                     Swal.close();
-                    successAlert('Kartu siswa berhasil diunduh');
+                    if (!preview) {
+                        warningAlert('Popup diblokir browser. Izinkan popup untuk preview kartu siswa, atau <a href="' + blobUrl + '" target="_blank">klik di sini</a>.');
+                        return;
+                    }
+                    successAlert('Kartu siswa siap ditampilkan (preview)');
+                    setTimeout(() => URL.revokeObjectURL(blobUrl), 120000);
                 })
                 .catch(error => {
                     errorAlert(error.message || 'Gagal membuat kartu siswa');

@@ -1,27 +1,26 @@
 <!doctype html>
 <html lang="id">
 <head>
-    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
     <title>Cek Lunas Siswa</title>
     <style>
-        * { font-family: DejaVu Sans, sans-serif; font-size: 11px; }
-        h3 { margin: 0 0 4px 0; }
-        table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-        th, td { border: 1px solid #444; padding: 4px 6px; vertical-align: top; }
+        body { font-family: DejaVu Sans, sans-serif; font-size: 10px; }
+        h3 { margin: 0 0 6px 0; font-size: 14px; }
+        .filter { margin-bottom: 8px; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border: 1px solid #444; padding: 3px 5px; vertical-align: top; }
         th { background: #eee; text-align: left; }
-        .text-center { text-align: center; }
-        .lunas { color: #146c43; font-weight: bold; }
-        .belum { color: #b02a37; font-weight: bold; }
+        .c { text-align: center; }
     </style>
 </head>
 <body>
 <h3>Laporan Cek Lunas Siswa</h3>
-@if(!empty($filter))
-    <div>
+@if(!empty($filter) && is_array($filter))
+    <div class="filter">
         Filter:
         @foreach($filter as $k => $v)
-            @if($v !== null && $v !== '' && strtolower((string)$v) !== 'all')
-                <strong>{{ str_replace('_', ' ', ucfirst($k)) }}</strong>: {{ $v }} &nbsp;
+            @if($v !== null && $v !== '' && !(is_string($v) && strtolower($v) === 'all') && !is_array($v))
+                <strong>{{ str_replace('_', ' ', ucfirst((string) $k)) }}</strong>: {{ $v }} &nbsp;
             @endif
         @endforeach
     </div>
@@ -30,37 +29,31 @@
 <table>
     <thead>
     <tr>
-        <th class="text-center" style="width: 30px;">No</th>
+        <th class="c" style="width: 28px;">No</th>
         <th>Thn Akademik</th>
         <th>NIS</th>
         <th>Nama Siswa</th>
         <th>Nama Tagihan</th>
         <th>Kelas</th>
         <th>Unit</th>
-        <th class="text-center">Status</th>
+        <th class="c">Status</th>
     </tr>
     </thead>
     <tbody>
     @forelse($rows as $i => $row)
         <tr>
-            <td class="text-center">{{ $i + 1 }}</td>
+            <td class="c">{{ $i + 1 }}</td>
             <td>{{ $row['BTA'] ?? '-' }}</td>
             <td>{{ $row['nocust'] ?? '-' }}</td>
             <td>{{ $row['nmcust'] ?? '-' }}</td>
             <td>{{ $row['BILLNM'] ?? '-' }}</td>
             <td>{{ $row['kelas_display'] ?? '-' }}</td>
             <td>{{ $row['CODE02'] ?? '-' }}</td>
-            <td class="text-center">
-                @if(!empty($row['status']))
-                    <span class="lunas">LUNAS</span>
-                @else
-                    <span class="belum">BELUM LUNAS</span>
-                @endif
-            </td>
+            <td class="c">{{ !empty($row['status']) ? 'LUNAS' : 'BELUM LUNAS' }}</td>
         </tr>
     @empty
         <tr>
-            <td colspan="8" class="text-center">Data tidak ditemukan</td>
+            <td colspan="8" class="c">Data tidak ditemukan</td>
         </tr>
     @endforelse
     </tbody>

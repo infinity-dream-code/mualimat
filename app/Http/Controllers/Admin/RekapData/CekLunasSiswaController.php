@@ -18,8 +18,8 @@ class CekLunasSiswaController extends Controller
     private string $mainTitle = "Cek Lunas Siswa";
     private ?string $unitScope = null;
 
-    /** Batas baris PDF agar DomPDF tidak timeout */
-    private const CETAK_MAX_ROWS = 1500;
+    /** Batas baris PDF agar DomPDF tidak timeout/OOM */
+    private const CETAK_MAX_ROWS = 800;
 
     public function __construct()
     {
@@ -177,7 +177,8 @@ class CekLunasSiswaController extends Controller
 
             $filename = "kartu-siswa-" . ($nis ?: $siswa->CUSTID) . ".pdf";
 
-            return $pdf->download($filename);
+            // inline = preview di browser, bukan auto-download
+            return $pdf->stream($filename);
         } catch (\Throwable $e) {
             report($e);
             return response()->json([
@@ -189,42 +190,78 @@ class CekLunasSiswaController extends Controller
 
     public function cetakPelaporan(Request $request)
     {
-        @set_time_limit(120);
-        @ini_set("memory_limit", "256M");
-
-        // Satu query saja (limit+1) — hindari COUNT mahal yang bikin timeout
-        $rows = $this->fetchRows($request, "", self::CETAK_MAX_ROWS + 1);
-
-        if (count($rows) === 0) {
-            return response()->json([
-                "message" => "Tidak ada data untuk dicetak. Periksa filter terlebih dahulu.",
-            ], 422);
-        }
-
-        if (count($rows) > self::CETAK_MAX_ROWS) {
-            return response()->json([
-                "message" => "Data terlalu banyak (lebih dari "
-                    . self::CETAK_MAX_ROWS
-                    . " baris). Maksimal cetak "
-                    . self::CETAK_MAX_ROWS
-                    . " baris.<br>Persempit filter (kelas / nama tagihan / tahun) lalu coba lagi.",
-            ], 422);
-        }
+        @set_time_limit(180);
+        @ini_set("memory_limit", "512M");
 
         try {
+            $filterInput = (array) $request->input("filter", []);
+            $hasUsefulFilter = false;
+            foreach (["kelas", "nama_tagihan", "tahun_pelajaran", "nis", "nama", "thn_aka"] as $key) {
+                $val = $filterInput[$key] ?? null;
+                if ($val !== null && $val !== "" && !(is_string($val) && strtolower($val) === "all")) {
+                    $hasUsefulFilter = true;
+                    break;
+                }
+            }
+            if (!$hasUsefulFilter) {
+                return response()->json([
+                    "message" => "Pilih minimal satu filter (kelas / nama tagihan / tahun / NIS) sebelum cetak.",
+                ], 422);
+            }
+
+            // Satu query (limit+1) — hindari COUNT mahal
+            $rows = $this->fetchRows($request, "", self::CETAK_MAX_ROWS + 1);
+
+            if (count($rows) === 0) {
+                return response()->json([
+                    "message" => "Tidak ada data untuk dicetak. Periksa filter terlebih dahulu.",
+                ], 422);
+            }
+
+            if (count($rows) > self::CETAK_MAX_ROWS) {
+                return response()->json([
+                    "message" => "Data terlalu banyak (lebih dari "
+                        . self::CETAK_MAX_ROWS
+                        . " baris). Maksimal cetak "
+                        . self::CETAK_MAX_ROWS
+                        . " baris.<br>Persempit filter (nama tagihan / tahun) lalu coba lagi.",
+                ], 422);
+            }
+
+            // Bersihkan karakter yang sering bikin DomPDF gagal
+            $rows = array_map(function (array $row) {
+                foreach (["BTA", "nocust", "nmcust", "BILLNM", "kelas_display", "CODE02"] as $field) {
+                    if (!isset($row[$field]) || !is_string($row[$field])) {
+                        continue;
+                    }
+                    $row[$field] = $this->sanitizePdfText($row[$field]);
+                }
+                return $row;
+            }, $rows);
+
             $pdf = Pdf::loadView("pdf.cek_lunas_siswa.laporan", [
                 "rows" => $rows,
-                "filter" => (array) $request->input("filter", []),
+                "filter" => $filterInput,
             ])->setPaper("a4", "landscape");
 
             return $pdf->download("cek-lunas-siswa.pdf");
         } catch (\Throwable $e) {
             report($e);
             return response()->json([
-                "message" => "Gagal mencetak laporan. Coba persempit filter.",
-                "error" => config("app.debug") ? $e->getMessage() : null,
+                "message" => "Gagal mencetak laporan: " . $e->getMessage(),
+                "error" => $e->getMessage(),
             ], 422);
         }
+    }
+
+    private function sanitizePdfText(string $value): string
+    {
+        $value = str_replace("\0", "", $value);
+        if (!mb_check_encoding($value, "UTF-8")) {
+            $value = mb_convert_encoding($value, "UTF-8", "UTF-8, ISO-8859-1, Windows-1252");
+        }
+        // Hapus control chars non-printable (kecuali tab/newline)
+        return preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $value) ?? $value;
     }
 
     private function buildFilteredQuery(Request $request, string $searchValue)
