@@ -344,25 +344,63 @@
                     method: "GET",
                     headers: {
                         'X-CSRF-TOKEN': csrfToken,
-                        'Accept': 'application/pdf'
+                        'Accept': 'application/pdf, application/json'
                     }
                 });
                 fetch(request)
-                    .then(res => res.blob())
+                    .then(async (res) => {
+                        const ct = (res.headers.get('content-type') || '').toLowerCase();
+                        if (!res.ok || ct.includes('application/json') || ct.includes('text/html')) {
+                            let message = 'Gagal mencetak laporan';
+                            try {
+                                if (ct.includes('application/json')) {
+                                    const json = await res.json();
+                                    message = json.message || message;
+                                } else {
+                                    const text = await res.text();
+                                    if (res.status === 504 || res.status === 502) {
+                                        message = 'Server timeout. Persempit filter lalu coba lagi.';
+                                    } else if (text) {
+                                        message = 'Gagal mencetak laporan (HTTP ' + res.status + ')';
+                                    }
+                                }
+                            } catch (err) { /* ignore */ }
+                            throw Object.assign(new Error(message), { status: res.status });
+                        }
+                        if (!ct.includes('application/pdf') && !ct.includes('octet-stream')) {
+                            throw new Error('Respons bukan file PDF. Coba refresh halaman.');
+                        }
+                        return res.blob();
+                    })
                     .then(blob => {
-                        const url = URL.createObjectURL(blob);
-                        window.open(url, '_blank');
+                        if (!blob || blob.size < 100) {
+                            throw new Error('File laporan kosong / gagal dibuat');
+                        }
+                        const blobUrl = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = blobUrl;
+                        a.download = 'cek-lunas-siswa.pdf';
+                        document.body.appendChild(a);
+                        a.click();
+                        a.remove();
+                        setTimeout(() => URL.revokeObjectURL(blobUrl), 30000);
                         Swal.close();
+                        successAlert('Laporan berhasil diunduh');
                     })
                     .catch(error => {
-                        errorAlert('Gagal mencetak laporan');
-                        console.log(error)
+                        errorAlert(error.message || 'Gagal mencetak laporan');
                     });
             })
         }
 
         document.getElementById('cetak-kartu-siswa').addEventListener('click', function (e) {
             e.preventDefault();
+            let data = DT[`${dtOptions.tableId}`].rows({selected: true}).data();
+            if (!data[0]) {
+                warningAlert('silahkan pilih siswa!');
+                return;
+            }
+
             loadingAlert('Membuat Kartu Siswa');
             let url = '{{route('admin.rekap-data.cek-lunas-siswa.cetak-kartu-siswa')}}';
             const form = new FormData(document.getElementById('filter-form'));
@@ -370,49 +408,48 @@
             for (const [key, value] of form.entries()) {
                 params.append(key, value);
             }
-            let data = DT[`${dtOptions.tableId}`].rows({selected: true}).data();
-
-            if (!data[0]) {
-                warningAlert('silahkan pilih siswa!')
-                return;
-            }
-            params.append('custid', data[0].CUSTID)
+            params.append('custid', data[0].CUSTID);
             const fullUrl = `${url}?${params.toString()}`;
-            const request = new Request(
-                fullUrl, {
-                    method: "GET",
-                    headers: {
-                        'X-CSRF-TOKEN': csrfToken,
-                        'Accept': 'application/pdf'
-                    }
-                });
+            const request = new Request(fullUrl, {
+                method: "GET",
+                headers: {
+                    'X-CSRF-TOKEN': csrfToken,
+                    'Accept': 'application/pdf, application/json'
+                }
+            });
             fetch(request)
-                .then(res => res.blob())
+                .then(async (res) => {
+                    const ct = (res.headers.get('content-type') || '').toLowerCase();
+                    if (!res.ok || ct.includes('application/json') || ct.includes('text/html')) {
+                        let message = 'Gagal membuat kartu siswa';
+                        try {
+                            if (ct.includes('application/json')) {
+                                const json = await res.json();
+                                message = json.message || message;
+                            }
+                        } catch (err) { /* ignore */ }
+                        throw Object.assign(new Error(message), { status: res.status });
+                    }
+                    return res.blob();
+                })
                 .then(blob => {
-                    const url = URL.createObjectURL(blob);
-                    window.open(url, '_blank');
+                    if (!blob || blob.size < 100) {
+                        throw new Error('File kartu siswa kosong / gagal dibuat');
+                    }
+                    const blobUrl = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = blobUrl;
+                    a.download = 'kartu-siswa.pdf';
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    setTimeout(() => URL.revokeObjectURL(blobUrl), 30000);
                     Swal.close();
+                    successAlert('Kartu siswa berhasil diunduh');
                 })
                 .catch(error => {
-                    if (error.status === 422) {
-                        const errors = error.error || error.errors;
-                        errorAlert(error.message);
-                        if (errors) {
-                            processErrors(errors)
-                        }
-                    } else {
-                        const errorMessages = {
-                            401: 'Permintaan gagal diproses. Silakan coba lagi.',
-                            403: 'Anda tidak memiliki izin untuk mengakses halaman ini 😖',
-                            404: 'Halaman yang dituju tidak ditemukan 🧐',
-                            405: 'Metode tidak valid 🧐 <br>silahkan muat ulang halaman dan coba lagi!',
-                            419: 'Permintaan gagal diproses. Silakan coba lagi.',
-                            429: 'Terlalu banyak permintaan akses <br>silahkan tunggu beberapa saat 🙏',
-                        };
-                        errorAlert(errorMessages[error.status] || "Terjadi kesalahan, silahkan coba memuat ulang halaman");
-                        console.log(error)
-                    }
+                    errorAlert(error.message || 'Gagal membuat kartu siswa');
                 });
-        })
+        });
     </script>
 @endsection
