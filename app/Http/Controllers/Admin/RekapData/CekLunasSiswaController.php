@@ -80,12 +80,8 @@ class CekLunasSiswaController extends Controller
 
         $totalRecords = (clone $baseQuery)->count("scctbill.AA");
 
-        $rowsQuery = (clone $baseQuery)
-            ->select($this->rowSelect())
-            ->orderBy("scctcust.nocust", "asc")
-            ->orderBy("scctbill.BTA", "desc")
-            ->orderBy("scctbill.BILLNM", "asc")
-            ->orderBy("scctbill.AA", "asc");
+        $rowsQuery = (clone $baseQuery)->select($this->rowSelect());
+        $this->applyReportOrdering($rowsQuery);
 
         if ($length !== "poll") {
             $rowsQuery->skip($start)->take((int) $length);
@@ -342,6 +338,7 @@ class CekLunasSiswaController extends Controller
             "scctbill.CUSTID",
             "scctbill.BILLNM",
             "scctbill.BTA",
+            "scctbill.BILLAC",
             "scctbill.PAIDST",
             "scctbill.BILLCD",
             "scctcust.nocust",
@@ -354,10 +351,18 @@ class CekLunasSiswaController extends Controller
 
     private function mapRow($item): array
     {
+        $billac = $item->BILLAC;
+        if ($billac === null || $billac === "" || $billac === "-") {
+            $billac = "-";
+        } else {
+            $billac = (string) $billac;
+        }
+
         return [
             "AA" => $item->AA,
             "CUSTID" => $item->CUSTID,
             "BTA" => $item->BTA,
+            "BILLAC" => $billac,
             "nocust" => $item->nocust,
             "nmcust" => $item->nmcust,
             "BILLNM" => $item->BILLNM,
@@ -368,14 +373,26 @@ class CekLunasSiswaController extends Controller
         ];
     }
 
+    /** Grouping per siswa, lalu periode (BILLAC) */
+    private function applyReportOrdering($query): void
+    {
+        $query
+            ->orderBy("scctcust.nocust", "asc")
+            ->orderBy("scctcust.nmcust", "asc")
+            ->orderByRaw(
+                "CASE WHEN scctbill.BILLAC IS NULL OR TRIM(CAST(scctbill.BILLAC AS CHAR)) IN ('', '-') THEN 1 ELSE 0 END ASC"
+            )
+            ->orderBy("scctbill.BILLAC", "asc")
+            ->orderBy("scctbill.BTA", "asc")
+            ->orderBy("scctbill.BILLNM", "asc")
+            ->orderBy("scctbill.AA", "asc");
+    }
+
     private function fetchRows(Request $request, string $searchValue, ?int $limit): array
     {
         $query = $this->buildFilteredQuery($request, $searchValue)
-            ->select($this->rowSelect())
-            ->orderBy("scctcust.nocust", "asc")
-            ->orderBy("scctbill.BTA", "desc")
-            ->orderBy("scctbill.BILLNM", "asc")
-            ->orderBy("scctbill.AA", "asc");
+            ->select($this->rowSelect());
+        $this->applyReportOrdering($query);
 
         if ($limit !== null) {
             $query->limit($limit);

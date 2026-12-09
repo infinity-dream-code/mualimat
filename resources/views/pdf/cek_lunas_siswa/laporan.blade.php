@@ -93,6 +93,7 @@
         <tr>
             <th class="c" style="width:28px;">No</th>
             <th>Thn Akademik</th>
+            <th>Periode</th>
             <th>NIS</th>
             <th>Nama Siswa</th>
             <th>Nama Tagihan</th>
@@ -106,6 +107,7 @@
             <tr>
                 <td class="c">{{ $i + 1 }}</td>
                 <td>{{ $row['BTA'] ?? '-' }}</td>
+                <td>{{ $row['BILLAC'] ?? '-' }}</td>
                 <td>{{ $row['nocust'] ?? '-' }}</td>
                 <td>{{ $row['nmcust'] ?? '-' }}</td>
                 <td>{{ $row['BILLNM'] ?? '-' }}</td>
@@ -121,7 +123,7 @@
             </tr>
         @empty
             <tr>
-                <td colspan="8" class="c">Data tidak ditemukan</td>
+                <td colspan="9" class="c">Data tidak ditemukan</td>
             </tr>
         @endforelse
         </tbody>
@@ -148,6 +150,7 @@
         const body = [[
             { text: 'No', style: 'th', alignment: 'center' },
             { text: 'Thn Akademik', style: 'th' },
+            { text: 'Periode', style: 'th' },
             { text: 'NIS', style: 'th' },
             { text: 'Nama Siswa', style: 'th' },
             { text: 'Nama Tagihan', style: 'th' },
@@ -161,6 +164,7 @@
             body.push([
                 { text: String(i + 1), alignment: 'center' },
                 row.BTA || '-',
+                row.BILLAC || '-',
                 row.nocust || '-',
                 row.nmcust || '-',
                 row.BILLNM || '-',
@@ -199,7 +203,7 @@
                     {
                         table: {
                             headerRows: 1,
-                            widths: [24, 70, 55, '*', '*', 70, 40, 60],
+                            widths: [22, 60, 50, 50, '*', '*', 55, 35, 55],
                             body: buildTableBody(),
                         },
                         layout: {
