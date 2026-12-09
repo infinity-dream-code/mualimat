@@ -19,7 +19,7 @@ class CekLunasSiswaController extends Controller
     private ?string $unitScope = null;
 
     /** Batas baris PDF agar DomPDF tidak timeout/OOM */
-    private const CETAK_MAX_ROWS = 1000;
+    private const CETAK_MAX_ROWS = 1500;
 
     public function __construct()
     {
@@ -244,7 +244,8 @@ class CekLunasSiswaController extends Controller
                 "filter" => $filterInput,
             ])->setPaper("a4", "landscape");
 
-            return $pdf->download("cek-lunas-siswa.pdf");
+            // inline = preview di browser, bukan auto-download
+            return $pdf->stream("cek-lunas-siswa.pdf");
         } catch (\Throwable $e) {
             report($e);
             return response()->json([

@@ -381,16 +381,16 @@
                         return blob;
                     })
                     .then(blob => {
-                        const blobUrl = URL.createObjectURL(blob);
-                        const a = document.createElement('a');
-                        a.href = blobUrl;
-                        a.download = 'cek-lunas-siswa.pdf';
-                        document.body.appendChild(a);
-                        a.click();
-                        a.remove();
-                        setTimeout(() => URL.revokeObjectURL(blobUrl), 30000);
+                        const pdfBlob = new Blob([blob], { type: 'application/pdf' });
+                        const blobUrl = URL.createObjectURL(pdfBlob);
+                        const preview = window.open(blobUrl, '_blank');
                         Swal.close();
-                        successAlert('Laporan berhasil diunduh');
+                        if (!preview) {
+                            warningAlert('Popup diblokir browser. Izinkan popup untuk preview laporan, atau <a href="' + blobUrl + '" target="_blank">klik di sini</a>.');
+                            return;
+                        }
+                        successAlert('Laporan siap ditampilkan (preview)');
+                        setTimeout(() => URL.revokeObjectURL(blobUrl), 120000);
                     })
                     .catch(error => {
                         errorAlert(error.message || 'Gagal mencetak laporan');
