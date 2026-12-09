@@ -19,7 +19,7 @@ class CekLunasSiswaController extends Controller
     private ?string $unitScope = null;
 
     /** Batas baris PDF agar DomPDF tidak timeout/OOM */
-    private const CETAK_MAX_ROWS = 800;
+    private const CETAK_MAX_ROWS = 1000;
 
     public function __construct()
     {
