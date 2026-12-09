@@ -425,7 +425,12 @@
                         try {
                             if (ct.includes('application/json')) {
                                 const json = await res.json();
-                                message = json.message || message;
+                                message = json.message || json.error || message;
+                                if (json.error && json.message && json.error !== json.message) {
+                                    message = json.message + '<br><small>' + json.error + '</small>';
+                                }
+                            } else if (res.status === 504 || res.status === 502) {
+                                message = 'Server timeout saat membuat kartu siswa. Persempit filter tagihan.';
                             }
                         } catch (err) { /* ignore */ }
                         throw Object.assign(new Error(message), { status: res.status });

@@ -109,7 +109,15 @@
 <table width="100%" class="">
     <tr class="">
         <td style="text-align: center; vertical-align: middle;">
-            <img src="data:image/png;base64,{{ base64_encode(file_get_contents(public_path('logo.png'))) }}" style="max-height: 5rem; display: block; margin: auto;" alt="logo"/>
+            @php
+                $logoPath = public_path('logo.png');
+                $logoSrc = (is_file($logoPath) && is_readable($logoPath))
+                    ? 'data:image/png;base64,' . base64_encode(file_get_contents($logoPath))
+                    : '';
+            @endphp
+            @if($logoSrc !== '')
+                <img src="{{ $logoSrc }}" style="max-height: 5rem; display: block; margin: auto;" alt="logo"/>
+            @endif
         </td>
         <td>
             <table style="width: 100%;">

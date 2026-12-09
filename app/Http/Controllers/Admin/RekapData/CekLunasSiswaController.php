@@ -103,9 +103,12 @@ class CekLunasSiswaController extends Controller
 
     public function cetakKartuSiswa(Request $request)
     {
+        @set_time_limit(120);
+        @ini_set("memory_limit", "256M");
+
         $custid = $request->get("custid");
         if (!$custid) {
-            return response()->json(["message" => "Siswa tidak ditemukan"], 422);
+            return response()->json(["message" => "Silakan pilih siswa terlebih dahulu"], 422);
         }
 
         $siswaQuery = scctcust::query()->where("CUSTID", $custid);
@@ -115,59 +118,71 @@ class CekLunasSiswaController extends Controller
             return response()->json(["message" => "Siswa tidak ditemukan"], 422);
         }
 
-        $request->merge([
-            "filter" => array_merge((array) $request->input("filter", []), [
-                "nis" => $siswa->nocust,
-            ]),
-        ]);
+        // Ambil tagihan langsung by CUSTID (lebih andal daripada lewat filter form)
+        $billQuery = scctbill::query()
+            ->where("CUSTID", $siswa->CUSTID)
+            ->where("FSTSBolehBayar", 1);
 
-        $tagihans = $this->buildFilteredQuery($request, "")
-            ->select([
-                "scctbill.BTA",
-                "scctbill.BILLNM",
-                "scctbill.BILLAC",
-                "scctbill.BILLAM",
-                "scctbill.PAIDDT",
-                "scctbill.PAIDST",
-            ])
-            ->orderBy("scctbill.BILLAC", "asc")
-            ->orderBy("scctbill.BILLNM", "asc")
-            ->limit(self::CETAK_MAX_ROWS)
-            ->get()
+        $filterInput = (array) $request->input("filter", []);
+        $namaTagihan = $filterInput["nama_tagihan"] ?? null;
+        if ($namaTagihan !== null && $namaTagihan !== "" && strtolower((string) $namaTagihan) !== "all") {
+            $billQuery->where("BILLNM", $namaTagihan);
+        }
+        $tahun = $filterInput["tahun_pelajaran"] ?? null;
+        if ($tahun !== null && $tahun !== "" && strtolower((string) $tahun) !== "all") {
+            $normalized = str_replace([" ", "-"], ["", "/"], trim((string) $tahun));
+            $billQuery->whereRaw(
+                'REPLACE(REPLACE(TRIM(BTA), " ", ""), "-", "/") = ?',
+                [$normalized]
+            );
+        }
+
+        $tagihans = $billQuery
+            ->orderBy("BILLAC", "asc")
+            ->orderBy("BILLNM", "asc")
+            ->limit(500)
+            ->get(["BTA", "BILLNM", "BILLAC", "BILLAM", "PAIDDT", "PAIDST"])
             ->map(function ($item) {
-                $row = $item->toArray();
-                $row["BILLAC"] = $item->BILLAC !== null && $item->BILLAC !== ""
-                    ? (string) $item->BILLAC
-                    : "-";
-                return $row;
+                return [
+                    "BTA" => $item->BTA,
+                    "BILLNM" => $item->BILLNM,
+                    "BILLAC" => $item->BILLAC !== null && $item->BILLAC !== ""
+                        ? (string) $item->BILLAC
+                        : "-",
+                    "BILLAM" => (float) ($item->BILLAM ?? 0),
+                    "PAIDDT" => $item->PAIDDT,
+                    "PAIDST" => (int) ($item->PAIDST ?? 0),
+                ];
             })
             ->values()
             ->all();
 
         if (empty($tagihans)) {
-            return response()->json(["message" => "Tagihan tidak ditemukan"], 422);
+            return response()->json(["message" => "Tagihan tidak ditemukan untuk siswa ini"], 422);
         }
 
         try {
             $unit = $siswa->CODE01 ?? $siswa->CODE02 ?? null;
-            $nova = ($siswa->nocust && $siswa->nocust !== "-")
-                ? scctcust::showVA($siswa->nocust, $unit)
-                : (($siswa->NUM2ND && $siswa->NUM2ND !== "-")
-                    ? scctcust::showVA($siswa->NUM2ND, $unit)
-                    : null);
+            $nis = $siswa->nocust ?: ($siswa->NOCUST ?? null);
+            $noDaft = $siswa->NUM2ND ?? null;
+            $nova = ($nis && $nis !== "-")
+                ? scctcust::showVA($nis, $unit)
+                : (($noDaft && $noDaft !== "-") ? scctcust::showVA($noDaft, $unit) : "");
 
             $pdf = Pdf::loadView("cetak.kartu-siswa", [
                 "tagihans" => $tagihans,
                 "siswa" => $siswa,
                 "nova" => $nova,
-            ]);
+            ])->setPaper("a4", "portrait");
 
-            return $pdf->download("kartu-siswa-{$siswa->nocust}.pdf");
+            $filename = "kartu-siswa-" . ($nis ?: $siswa->CUSTID) . ".pdf";
+
+            return $pdf->download($filename);
         } catch (\Throwable $e) {
             report($e);
             return response()->json([
-                "message" => "Gagal membuat kartu siswa",
-                "error" => config("app.debug") ? $e->getMessage() : null,
+                "message" => "Gagal membuat kartu siswa: " . $e->getMessage(),
+                "error" => $e->getMessage(),
             ], 422);
         }
     }
