@@ -62,8 +62,7 @@
                     <div class="row">
                         <div class="col-lg-6">
                             <div class="mb-5">
-                                <label class="form-label" for="dari-tanggal">Tanggal Transaksi
-                                    <small class="text-muted">(bisa dikosongkan — tombol Hapus)</small></label>
+                                <label class="form-label" for="dari-tanggal">Tanggal Transaksi</label>
                                 <input type="text" id="tanggal-transaksi" name="filter[tanggal-transaksi]"
                                        placeholder="tanggal/bulan/tahun"
                                        class="form-control" autocomplete="false" inputmode="numeric"/>
