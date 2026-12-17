@@ -517,7 +517,12 @@ class DataPenerimaanController extends Controller
                     $q->where('d.DESC04', trim((string)$filter['angkatan']));
                 })
                 ->when(!blank($filter['bank'] ?? null) && strtolower((string)$filter['bank']) !== 'all', function ($q) use ($filter) {
-                    $q->where('b.FIDBANK', trim((string)$filter['bank']));
+                    $bank = trim((string) $filter['bank']);
+                    if (\App\Models\MetodeBayar::isOnlineVaBmiFilter($bank)) {
+                        \App\Models\MetodeBayar::applyOnlineVaBmiFilter($q, 'b.FIDBANK', 'b.NOREFF');
+                    } else {
+                        $q->where('b.FIDBANK', $bank);
+                    }
                 })
                 ->when(!blank($filter['post'] ?? null), function ($q) use ($filter) {
                     $post = $filter['post'];
@@ -649,7 +654,12 @@ class DataPenerimaanController extends Controller
                 }
             })
             ->when(!blank($request->input('filter.bank')) && strtolower((string)$request->input('filter.bank')) !== 'all', function ($q) use ($request) {
-                $q->where('scctbill.FIDBANK', $request->input('filter.bank'));
+                $bank = trim((string) $request->input('filter.bank'));
+                if (\App\Models\MetodeBayar::isOnlineVaBmiFilter($bank)) {
+                    \App\Models\MetodeBayar::applyOnlineVaBmiFilter($q, 'scctbill.FIDBANK', 'scctbill.NOREFF');
+                } else {
+                    $q->where('scctbill.FIDBANK', $bank);
+                }
             })
             ->when(!blank($request->input('filter.dari_tanggal')) && preg_match('/^\d{2}-\d{2}-\d{4}$/', (string)$request->input('filter.dari_tanggal')), function ($q) use ($request) {
                 $startDate = Carbon::createFromFormat('d-m-Y', (string)$request->input('filter.dari_tanggal'))->startOfDay();

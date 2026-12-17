@@ -92,7 +92,7 @@ class RekapSaldoSakuController extends Controller
             ],
             [
                 "data" => "opening_balance",
-                "name" => "Saldo Awal",
+                "name" => "Saldo Sebelum Periode",
                 "exportable" => true,
                 "columnType" => "currency",
             ],

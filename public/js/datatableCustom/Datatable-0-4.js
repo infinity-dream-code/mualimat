@@ -1537,12 +1537,12 @@ async function getDT(options) {
                                         '1140005': 'Transfer Bank BRI',
                                         '1200001': 'Loket Manual - Beasiswa',
                                         '1200002': 'Loket Manual - Potongan',
-                                        '1': 'H2H VA BMI - ATM',
-                                        '2': 'H2H VA BMI - Teller',
-                                        '3': 'H2H VA BMI - IBANK',
-                                        '4': 'H2H VA BMI - EDC',
-                                        '5': 'H2H VA BMI - MOBILE',
-                                        '6': 'ALL BMI',
+                                        '1': 'Online VA BMI - ATM',
+                                        '2': 'Online VA BMI - Teller',
+                                        '3': 'Online VA BMI - IBANK',
+                                        '4': 'Online VA BMI - EDC',
+                                        '5': 'Online VA BMI - MOBILE',
+                                        '6': 'Online VA BMI',
                                         null: 'Nomor VA',
                                         '': 'Nomor VA'
                                     };

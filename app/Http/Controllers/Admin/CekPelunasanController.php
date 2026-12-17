@@ -105,7 +105,9 @@ class CekPelunasanController extends Controller
             }
             if ($isActiveFilter($filter['metode_bayar'] ?? null)) {
                 $metode = $filter['metode_bayar'];
-                if ($metode === 'NULL') {
+                if (MetodeBayar::isOnlineVaBmiFilter($metode)) {
+                    MetodeBayar::applyOnlineVaBmiFilter($query, 'FIDBANK', 'NOREFF');
+                } elseif ($metode === 'NULL') {
                     $query->whereNull('FIDBANK');
                 } elseif ($metode === 'empty') {
                     $query->where('FIDBANK', '');
@@ -364,12 +366,8 @@ class CekPelunasanController extends Controller
                             }
                             break;
                         case "metode_bayar":
-                            if ($val === "NULL") {
-                                $colName && ($filters[] = [$colName, "=", null]);
-                            } else if ($val === "empty") {
-                                $colName && ($filters[] = [$colName, "=", '']);
-                            } else {
-                                $colName && ($filters[] = [$colName, "like", "$val"]);
+                            if ($colName) {
+                                MetodeBayar::pushFilter($filters, $val, $colName);
                             }
                             break;
                         case "kelas":
@@ -410,6 +408,9 @@ class CekPelunasanController extends Controller
             if (!empty($filters)) {
                 $filterQuery = function ($query) use ($filters) {
                     foreach ($filters as $filter) {
+                        if (MetodeBayar::applyFilterEntry($query, $filter)) {
+                            continue;
+                        }
                         switch (count($filter)) {
                             case 3:
                                 $filter[1] === 'in'

@@ -383,12 +383,8 @@ class RekapPenerimaanPerAkunController extends Controller
                             }
                             break;
                         case "metode_bayar":
-                            if ($val === "NULL") {
-                                $colName && ($filters[] = [$colName, "=", null]);
-                            } else if ($val === "empty") {
-                                $colName && ($filters[] = [$colName, "=", '']);
-                            } else {
-                                $colName && ($filters[] = [$colName, "like", "$val"]);
+                            if ($colName) {
+                                MetodeBayar::pushFilter($filters, $val, $colName);
                             }
                             break;
                         case "kelas":
@@ -425,6 +421,9 @@ class RekapPenerimaanPerAkunController extends Controller
             if (!empty($filters)) {
                 $filterQuery = function ($query) use ($filters) {
                     foreach ($filters as $filter) {
+                        if (MetodeBayar::applyFilterEntry($query, $filter)) {
+                            continue;
+                        }
                         switch (count($filter)) {
                             case 3:
                                 $filter[1] === "in"
@@ -570,12 +569,8 @@ class RekapPenerimaanPerAkunController extends Controller
                             }
                             break;
                         case "metode_bayar":
-                            if ($val === "NULL") {
-                                $colName && ($filters[] = [$colName, "=", null]);
-                            } else if ($val === "empty") {
-                                $colName && ($filters[] = [$colName, "=", '']);
-                            } else {
-                                $colName && ($filters[] = [$colName, "like", "$val"]);
+                            if ($colName) {
+                                MetodeBayar::pushFilter($filters, $val, $colName);
                             }
                             break;
                         case "kelas":
@@ -690,6 +685,9 @@ class RekapPenerimaanPerAkunController extends Controller
                 ->where("scctcust.STCUST", 1)
                 ->where(function ($query) use ($filter_scctbill) {
                     foreach ($filter_scctbill as $filter) {
+                        if (MetodeBayar::applyFilterEntry($query, $filter)) {
+                            continue;
+                        }
                         switch (\count($filter)) {
                             case 3:
                                 $filter[1] === "in"
@@ -706,6 +704,9 @@ class RekapPenerimaanPerAkunController extends Controller
                 })
                 ->where(function ($query) use ($filter_main) {
                     foreach ($filter_main as $filter) {
+                        if (MetodeBayar::applyFilterEntry($query, $filter)) {
+                            continue;
+                        }
                         switch (count($filter)) {
                             case 3:
                                 $filter[1] === "in"

@@ -328,6 +328,12 @@ class RekapPenerimaanController extends Controller
                             }
                         } else if ($key === 'unit') {
                             $filters[] = ['_sekolah', '=', $val];
+                        } else if ($key === 'bank') {
+                            if (\App\Models\MetodeBayar::isOnlineVaBmiFilter($val)) {
+                                ($colName) && $filters[] = [$colName, 'online_va_bmi', \App\Models\MetodeBayar::onlineVaBmiCodes()];
+                            } else {
+                                ($colName) && $filters[] = [$colName, '=', $val];
+                            }
                         } else {
                             ($colName) && $filters[] = [$colName, '=', $val];
                         }
@@ -359,6 +365,9 @@ class RekapPenerimaanController extends Controller
                                         }
                                     });
                                 }
+                                continue;
+                            }
+                            if (\App\Models\MetodeBayar::applyFilterEntry($query, $filter)) {
                                 continue;
                             }
                             switch (count($filter)) {
@@ -591,6 +600,12 @@ class RekapPenerimaanController extends Controller
                     } else if ($key == 'siswa') {
                         $val = '%' . $val . '%';
                         ($colName) && $filters[] = [$colName, 'like', $val];
+                    } else if ($key === 'bank') {
+                        if (\App\Models\MetodeBayar::isOnlineVaBmiFilter($val)) {
+                            ($colName) && $filters[] = [$colName, 'online_va_bmi', \App\Models\MetodeBayar::onlineVaBmiCodes()];
+                        } else {
+                            ($colName) && $filters[] = [$colName, '=', $val];
+                        }
                     } else {
                         ($colName) && $filters[] = [$colName, '=', $val];
                     }
@@ -630,6 +645,9 @@ class RekapPenerimaanController extends Controller
                                     $q->whereRaw('TRIM(CAST(scctcust.CODE02 AS CHAR)) = ?', [trim((string) $value)]);
                                 });
                             }
+                            continue;
+                        }
+                        if (\App\Models\MetodeBayar::applyFilterEntry($query, $filter)) {
                             continue;
                         }
                         switch (count($filter)) {

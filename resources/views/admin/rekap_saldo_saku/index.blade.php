@@ -317,7 +317,7 @@
                         "No": `${index + 1}`,
                         "NIS": s.nocust,
                         "Nama": s.nmcust,
-                        "Saldo Awal": s.opening_balance,
+                        "Saldo Sebelum Periode": s.opening_balance,
                         "Saldo Periode Dipilih": s.current_net,
                         "Saldo Akhir": s.closing_balance,
                     };
