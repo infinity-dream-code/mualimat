@@ -62,8 +62,8 @@
                     <div class="row">
                         <div class="col-lg-6">
                             <div class="mb-5">
-                                <label class="form-label" for="dari-tanggal">Tanggal Transaksi <span
-                                        class="text-warning">*</span>(tanggal-bulan-tahun - tanggal-bulan-tahun)</label>
+                                <label class="form-label" for="dari-tanggal">Tanggal Transaksi
+                                    <small class="text-muted">(bisa dikosongkan — tombol Hapus)</small></label>
                                 <input type="text" id="tanggal-transaksi" name="filter[tanggal-transaksi]"
                                        placeholder="tanggal/bulan/tahun"
                                        class="form-control" autocomplete="false" inputmode="numeric"/>
@@ -345,14 +345,14 @@
             date.daterangepicker({
                 startDate: startOfMonth,
                 endDate: today,
-                autoUpdateInput: true,
+                autoUpdateInput: false,
                 todayHighlight: true,
                 autoclose: true,
                 locale: {
                     format: 'DD-MM-YYYY',
                     separator: " - ",
                     applyLabel: "Terapkan",
-                    cancelLabel: "Batal",
+                    cancelLabel: "Hapus",
                     fromLabel: "Dari",
                     toLabel: "Ke",
                     customRangeLabel: "Kustom",
@@ -370,10 +370,17 @@
                 }
             });
 
-            date.on('apply.daterangepicker hide.daterangepicker', function (ev, picker) {
+            // default isi, tapi bisa dikosongkan (tombol Hapus / hapus manual)
+            date.val(startOfMonth.format('DD-MM-YYYY') + ' - ' + today.format('DD-MM-YYYY'));
+
+            date.on('apply.daterangepicker', function (ev, picker) {
                 if (picker.startDate && picker.endDate) {
-                    $(this).val(picker.startDate.format('DD-MM-YYYY') + ' ~ ' + picker.endDate.format('DD-MM-YYYY'));
+                    $(this).val(picker.startDate.format('DD-MM-YYYY') + ' - ' + picker.endDate.format('DD-MM-YYYY'));
                 }
+            });
+
+            date.on('cancel.daterangepicker', function () {
+                $(this).val('');
             });
 
             function kelasColumnLabel(it) {
