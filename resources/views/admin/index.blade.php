@@ -138,7 +138,7 @@
             <div class="card h-100">
                 <div class="card-header">
                     <h5 class="card-title m-0">
-                        Siswa Aktif {{ $bta_label_kartu ?? '' }} {{ $semester_label ?? '' }}
+                        Siswa Aktif {{ $bta_label_kartu ?? '' }}
                     </h5>
                     <small class="text-body">Bukan alumni · status aktif</small>
                 </div>
@@ -164,7 +164,7 @@
             <div class="card h-100">
                 <div class="card-header">
                     <h5 class="card-title m-0">
-                        Alumni {{ $bta_label_kartu ?? '' }} {{ $semester_label ?? '' }}
+                        Alumni {{ $bta_label_kartu ?? '' }}
                     </h5>
                     <small class="text-body">Lulus / kelas Alumni (termasuk tunggakan)</small>
                 </div>
@@ -190,7 +190,7 @@
             <div class="card h-100">
                 <div class="card-header">
                     <h5 class="card-title m-0">
-                        Terbayar {{ $bta_progress ?? '' }} {{ $semester_label ?? '' }}
+                        Terbayar {{ $bta_progress ?? '' }}
                     </h5>
                     <small class="text-body">
                         Sampai {{ $bulan_berjalan_label ?? now()->format('F Y') }}
