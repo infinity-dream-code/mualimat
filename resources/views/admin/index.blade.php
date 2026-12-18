@@ -24,36 +24,47 @@
             </div>
         </div>
         <div class="col-lg-6 col-xxl-6 mb-6 order-3 order-xxl-1">
-            <div class="card">
-                <div class="card-header">
-                    <h5 class="card-title m-0">Tagihan</h5>
+            <div class="card h-100">
+                <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+                    <div>
+                        <h5 class="card-title m-0">Tagihan</h5>
+                        <small class="text-body">
+                            @if(($bta_dipilih ?? 'all') === 'all')
+                                Semua tahun pelajaran
+                            @else
+                                Tahun pelajaran {{ $bta_dipilih }}
+                            @endif
+                        </small>
+                    </div>
+                    <form method="GET" action="{{ route('admin.index') }}" class="d-flex align-items-center gap-2">
+                        <input type="hidden" name="tahun" value="{{ $tahun_dipilih ?? now()->year }}">
+                        <label for="bta" class="mb-0 text-body">Thn Pelajaran</label>
+                        <select id="bta" name="bta" class="form-select form-select-sm" style="min-width: 9rem;" onchange="this.form.submit()">
+                            <option value="all" {{ ($bta_dipilih ?? 'all') === 'all' ? 'selected' : '' }}>Semua</option>
+                            @foreach(($tahun_pelajaran_list ?? []) as $btaOpt)
+                                <option value="{{ $btaOpt }}" {{ ($bta_dipilih ?? '') === $btaOpt ? 'selected' : '' }}>
+                                    {{ $btaOpt }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </form>
                 </div>
                 <div class="card-body">
                     <div class="row mb-3">
                         <div class="d-flex justify-content-between flex-wrap gap-2">
                             <p class="d-block mb-0 text-body">Jumlah Tagihan</p>
                         </div>
-                        <h4 class="mb-0">{{$jumlah_tagihan_belum_dibayar + $jumlah_tagihan_dibayar}}</h4>
+                        <h4 class="mb-0">{{ ($jumlah_tagihan_belum_dibayar ?? 0) + ($jumlah_tagihan_dibayar ?? 0) }}</h4>
                     </div>
                     <div class="row mb-3">
                         <div class="d-flex align-items-center gap-3">
                             <div class="avatar">
-                                <div class="avatar-initial bg-label-twitter rounded">
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
-                                         stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-                                         class="menu-icon icon icon-tabler icons-tabler-outline icon-tabler-list-check">
-                                        <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
-                                        <path d="M3.5 5.5l1.5 1.5l2.5 -2.5"/>
-                                        <path d="M3.5 11.5l1.5 1.5l2.5 -2.5"/>
-                                        <path d="M3.5 17.5l1.5 1.5l2.5 -2.5"/>
-                                        <path d="M11 6l9 0"/>
-                                        <path d="M11 12l9 0"/>
-                                        <path d="M11 18l9 0"/>
-                                    </svg>
+                                <div class="avatar-initial bg-label-success rounded">
+                                    <i class="ri-check-double-line ri-24px"></i>
                                 </div>
                             </div>
                             <div class="card-info">
-                                <h5 class="mb-0">{{$jumlah_tagihan_dibayar}}</h5>
+                                <h5 class="mb-0">{{ $jumlah_tagihan_dibayar ?? 0 }}</h5>
                                 <p class="mb-0">Tagihan Dibayar</p>
                             </div>
                         </div>
@@ -61,22 +72,12 @@
                     <div class="row mb-3">
                         <div class="d-flex align-items-center gap-3">
                             <div class="avatar">
-                                <div class="avatar-initial bg-label-twitter rounded">
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
-                                         stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-                                         class="menu-icon icon icon-tabler icons-tabler-outline icon-tabler-list">
-                                        <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
-                                        <path d="M9 6l11 0"/>
-                                        <path d="M9 12l11 0"/>
-                                        <path d="M9 18l11 0"/>
-                                        <path d="M5 6l0 .01"/>
-                                        <path d="M5 12l0 .01"/>
-                                        <path d="M5 18l0 .01"/>
-                                    </svg>
+                                <div class="avatar-initial bg-label-danger rounded">
+                                    <i class="ri-close-circle-line ri-24px"></i>
                                 </div>
                             </div>
                             <div class="card-info">
-                                <h5 class="mb-0">{{$jumlah_tagihan_belum_dibayar}}</h5>
+                                <h5 class="mb-0">{{ $jumlah_tagihan_belum_dibayar ?? 0 }}</h5>
                                 <p class="mb-0">Tagihan Belum Dibayar</p>
                             </div>
                         </div>
@@ -84,15 +85,8 @@
                 </div>
                 <div class="card-footer">
                     @php
-                        $total_tagihan = $jumlah_tagihan_dibayar + $jumlah_tagihan_belum_dibayar;
-                        if ($total_tagihan > 0) {
-                            $persenBelumDibayar = round($jumlah_tagihan_belum_dibayar / $total_tagihan * 100, 2);
-//                            $persenDibayar = round($jumlah_tagihan_dibayar / $total_tagihan * 100, 2);
-                            $persenDibayar = 100-$persenBelumDibayar;
-                        } else {
-                            $persenDibayar = 0;
-                            $persenBelumDibayar = 0;
-                        }
+                        $persenDibayar = $persen_dibayar ?? 0;
+                        $persenBelumDibayar = $persen_belum ?? 0;
                     @endphp
                     <div class="row">
                         <div class="col-4">
@@ -104,7 +98,7 @@
                                 </div>
                                 <p class="mb-0">Dibayar</p>
                             </div>
-                            <h4 class="mb-2">{{$persenDibayar}}%</h4>
+                            <h4 class="mb-2">{{ $persenDibayar }}%</h4>
                         </div>
                         <div class="col-4">
                             <div class="divider divider-vertical">
@@ -122,16 +116,99 @@
                                     </div>
                                 </div>
                             </div>
-                            <h4 class="mb-2">{{$persenBelumDibayar}}%</h4>
+                            <h4 class="mb-2">{{ $persenBelumDibayar }}%</h4>
                         </div>
                     </div>
                     <div class="d-flex align-items-center mt-4">
                         <div class="progress w-100 rounded" style="height: 12px;">
-                            <div class="progress-bar bg-success" style="width: {{$persenDibayar}}%" role="progressbar"
-                                 aria-valuenow="{{$persenDibayar}}" aria-valuemin="0" aria-valuemax="100"></div>
+                            <div class="progress-bar bg-success" style="width: {{ $persenDibayar }}%" role="progressbar"
+                                 aria-valuenow="{{ $persenDibayar }}" aria-valuemin="0" aria-valuemax="100"></div>
                             <div class="progress-bar bg-danger" role="progressbar"
-                                 style="width: {{$persenBelumDibayar}}%" aria-valuenow="{{$persenBelumDibayar}}"
+                                 style="width: {{ $persenBelumDibayar }}%" aria-valuenow="{{ $persenBelumDibayar }}"
                                  aria-valuemin="0" aria-valuemax="100"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-4 mb-6">
+            <div class="card h-100">
+                <div class="card-header">
+                    <h5 class="card-title m-0">Siswa Aktif</h5>
+                    <small class="text-body">Bukan alumni · status aktif</small>
+                </div>
+                <div class="card-body">
+                    <p class="mb-1 text-body">Total tagihan</p>
+                    <h4 class="mb-3">{{ ($aktif_dibayar ?? 0) + ($aktif_belum ?? 0) }}</h4>
+                    <div class="d-flex justify-content-between mb-1">
+                        <span>Dibayar: {{ $aktif_dibayar ?? 0 }}</span>
+                        <span>Belum: {{ $aktif_belum ?? 0 }}</span>
+                    </div>
+                    <div class="progress rounded mb-3" style="height: 10px;">
+                        <div class="progress-bar bg-success" style="width: {{ $aktif_persen_dibayar ?? 0 }}%"></div>
+                        <div class="progress-bar bg-danger" style="width: {{ $aktif_persen_belum ?? 0 }}%"></div>
+                    </div>
+                    <div class="d-flex justify-content-between">
+                        <strong class="text-success">{{ $aktif_persen_dibayar ?? 0 }}%</strong>
+                        <strong class="text-danger">{{ $aktif_persen_belum ?? 0 }}%</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4 mb-6">
+            <div class="card h-100">
+                <div class="card-header">
+                    <h5 class="card-title m-0">Alumni</h5>
+                    <small class="text-body">Lulus / kelas Alumni (termasuk tunggakan)</small>
+                </div>
+                <div class="card-body">
+                    <p class="mb-1 text-body">Total tagihan</p>
+                    <h4 class="mb-3">{{ ($alumni_dibayar ?? 0) + ($alumni_belum ?? 0) }}</h4>
+                    <div class="d-flex justify-content-between mb-1">
+                        <span>Dibayar: {{ $alumni_dibayar ?? 0 }}</span>
+                        <span>Belum: {{ $alumni_belum ?? 0 }}</span>
+                    </div>
+                    <div class="progress rounded mb-3" style="height: 10px;">
+                        <div class="progress-bar bg-success" style="width: {{ $alumni_persen_dibayar ?? 0 }}%"></div>
+                        <div class="progress-bar bg-danger" style="width: {{ $alumni_persen_belum ?? 0 }}%"></div>
+                    </div>
+                    <div class="d-flex justify-content-between">
+                        <strong class="text-success">{{ $alumni_persen_dibayar ?? 0 }}%</strong>
+                        <strong class="text-danger">{{ $alumni_persen_belum ?? 0 }}%</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4 mb-6">
+            <div class="card h-100">
+                <div class="card-header">
+                    <h5 class="card-title m-0">Terbayar Thn Pelajaran</h5>
+                    <small class="text-body">
+                        {{ $bta_progress ?? '-' }} · sampai {{ $bulan_berjalan_label ?? now()->format('F Y') }}
+                    </small>
+                </div>
+                <div class="card-body">
+                    <p class="mb-1 text-body">Total tagihan {{ $bta_progress ?? '' }}</p>
+                    <h4 class="mb-3">{{ $bta_ytd_total ?? 0 }}</h4>
+                    <div class="d-flex justify-content-between mb-1">
+                        <span>Dibayar: {{ $bta_ytd_dibayar ?? 0 }}</span>
+                        <span>Belum: {{ $bta_ytd_belum ?? 0 }}</span>
+                    </div>
+                    <div class="progress rounded mb-3" style="height: 10px;">
+                        <div class="progress-bar bg-success" style="width: {{ $bta_ytd_persen_dibayar ?? 0 }}%"></div>
+                        <div class="progress-bar bg-danger" style="width: {{ $bta_ytd_persen_belum ?? 0 }}%"></div>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="text-body small">Progres terbayar</div>
+                            <h3 class="mb-0 text-success">{{ $bta_ytd_persen_dibayar ?? 0 }}%</h3>
+                        </div>
+                        <div class="text-end">
+                            <div class="text-body small">Belum</div>
+                            <h5 class="mb-0 text-danger">{{ $bta_ytd_persen_belum ?? 0 }}%</h5>
                         </div>
                     </div>
                 </div>
@@ -147,6 +224,7 @@
                         <small class="text-body">Rekap Januari - Desember</small>
                     </div>
                     <form method="GET" action="{{ route('admin.index') }}" class="d-flex align-items-center gap-2">
+                        <input type="hidden" name="bta" value="{{ $bta_dipilih ?? 'all' }}">
                         <label for="tahun" class="mb-0 text-body">Tahun</label>
                         <select id="tahun" name="tahun" class="form-select form-select-sm" onchange="this.form.submit()">
                             @forelse($tahun_tahun as $tahun)
