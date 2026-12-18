@@ -137,7 +137,9 @@
         <div class="col-md-4 mb-6">
             <div class="card h-100">
                 <div class="card-header">
-                    <h5 class="card-title m-0">Siswa Aktif</h5>
+                    <h5 class="card-title m-0">
+                        Siswa Aktif {{ $bta_label_kartu ?? '' }} {{ $semester_label ?? '' }}
+                    </h5>
                     <small class="text-body">Bukan alumni · status aktif</small>
                 </div>
                 <div class="card-body">
@@ -145,7 +147,7 @@
                     <h4 class="mb-3">{{ ($aktif_dibayar ?? 0) + ($aktif_belum ?? 0) }}</h4>
                     <div class="d-flex justify-content-between mb-1">
                         <span>Dibayar: {{ $aktif_dibayar ?? 0 }}</span>
-                        <span>Belum: {{ $aktif_belum ?? 0 }}</span>
+                        <span>Belum dibayar: {{ $aktif_belum ?? 0 }}</span>
                     </div>
                     <div class="progress rounded mb-3" style="height: 10px;">
                         <div class="progress-bar bg-success" style="width: {{ $aktif_persen_dibayar ?? 0 }}%"></div>
@@ -161,7 +163,9 @@
         <div class="col-md-4 mb-6">
             <div class="card h-100">
                 <div class="card-header">
-                    <h5 class="card-title m-0">Alumni</h5>
+                    <h5 class="card-title m-0">
+                        Alumni {{ $bta_label_kartu ?? '' }} {{ $semester_label ?? '' }}
+                    </h5>
                     <small class="text-body">Lulus / kelas Alumni (termasuk tunggakan)</small>
                 </div>
                 <div class="card-body">
@@ -169,7 +173,7 @@
                     <h4 class="mb-3">{{ ($alumni_dibayar ?? 0) + ($alumni_belum ?? 0) }}</h4>
                     <div class="d-flex justify-content-between mb-1">
                         <span>Dibayar: {{ $alumni_dibayar ?? 0 }}</span>
-                        <span>Belum: {{ $alumni_belum ?? 0 }}</span>
+                        <span>Belum dibayar: {{ $alumni_belum ?? 0 }}</span>
                     </div>
                     <div class="progress rounded mb-3" style="height: 10px;">
                         <div class="progress-bar bg-success" style="width: {{ $alumni_persen_dibayar ?? 0 }}%"></div>
@@ -185,9 +189,11 @@
         <div class="col-md-4 mb-6">
             <div class="card h-100">
                 <div class="card-header">
-                    <h5 class="card-title m-0">Terbayar Thn Pelajaran</h5>
+                    <h5 class="card-title m-0">
+                        Terbayar {{ $bta_progress ?? '' }} {{ $semester_label ?? '' }}
+                    </h5>
                     <small class="text-body">
-                        {{ $bta_progress ?? '-' }} · sampai {{ $bulan_berjalan_label ?? now()->format('F Y') }}
+                        Sampai {{ $bulan_berjalan_label ?? now()->format('F Y') }}
                     </small>
                 </div>
                 <div class="card-body">
@@ -195,7 +201,7 @@
                     <h4 class="mb-3">{{ $bta_ytd_total ?? 0 }}</h4>
                     <div class="d-flex justify-content-between mb-1">
                         <span>Dibayar: {{ $bta_ytd_dibayar ?? 0 }}</span>
-                        <span>Belum: {{ $bta_ytd_belum ?? 0 }}</span>
+                        <span>Belum dibayar: {{ $bta_ytd_belum ?? 0 }}</span>
                     </div>
                     <div class="progress rounded mb-3" style="height: 10px;">
                         <div class="progress-bar bg-success" style="width: {{ $bta_ytd_persen_dibayar ?? 0 }}%"></div>
@@ -207,7 +213,7 @@
                             <h3 class="mb-0 text-success">{{ $bta_ytd_persen_dibayar ?? 0 }}%</h3>
                         </div>
                         <div class="text-end">
-                            <div class="text-body small">Belum</div>
+                            <div class="text-body small">Belum dibayar</div>
                             <h5 class="mb-0 text-danger">{{ $bta_ytd_persen_belum ?? 0 }}%</h5>
                         </div>
                     </div>

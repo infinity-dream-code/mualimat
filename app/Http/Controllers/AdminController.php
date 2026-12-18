@@ -189,9 +189,15 @@ class AdminController extends Controller
             9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
         ];
 
+        // Semester: Jul–Des = ganjil, Jan–Jun = genap
+        $semesterLabel = ((int) Carbon::now()->month >= 7) ? 'ganjil' : 'genap';
+        $btaLabelKartu = $btaDipilih !== 'all' ? $btaDipilih : $btaUntukProgress;
+
         $data['tahun_pelajaran_list'] = $tahunPelajaranList;
         $data['bta_dipilih'] = $btaDipilih;
         $data['bta_progress'] = $btaUntukProgress;
+        $data['bta_label_kartu'] = $btaLabelKartu;
+        $data['semester_label'] = $semesterLabel;
         $data['bulan_berjalan_label'] = ($bulanId[(int) $endOfMonth->month] ?? $endOfMonth->format('F'))
             . ' ' . $endOfMonth->year;
 
